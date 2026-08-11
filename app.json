@@ -1,0 +1,67 @@
+{
+  "expo": {
+    "name": "PeakSet",
+    "slug": "peakset",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "peakset",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": "./assets/images/icon.png",
+      "bundleIdentifier": "com.peakset.personal",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "PeakSet uses your local network to connect to the development server during development."
+      }
+    },
+    "android": {
+      "package": "com.peakset.personal",
+      "adaptiveIcon": {
+        "backgroundColor": "#070B0F",
+        "foregroundImage": "./assets/images/android-icon-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "headers": {
+            "Cross-Origin-Embedder-Policy": "credentialless",
+            "Cross-Origin-Opener-Policy": "same-origin"
+          }
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#070B0F",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 210,
+          "dark": {
+            "backgroundColor": "#070B0F",
+            "image": "./assets/images/splash-icon.png"
+          }
+        }
+      ],
+      "expo-sqlite",
+      "expo-sharing",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "buildReactNativeFromSource": true
+          }
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

@@ -1,0 +1,11 @@
+appId: com.peakset.personal
+---
+- launchApp
+- tapOn: "Progress"
+- assertVisible: "See what’s moving."
+- assertVisible: "Barbell Bench Press"
+- assertVisible: "Weight"
+- assertVisible: "Reps"
+- assertVisible: "Est. 1RM"
+- tapOn: "Est. 1RM"
+- assertVisible: "Recent history"

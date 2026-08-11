@@ -1,0 +1,29 @@
+{
+  "color": {
+    "dark": {
+      "background": "#070B0F",
+      "surface": "#0E151B",
+      "surfaceRaised": "#141E25",
+      "text": "#F4F8F6",
+      "textMuted": "#8FA19C",
+      "primary": "#B7F34A",
+      "secondary": "#5AD7FF",
+      "border": "#203037",
+      "danger": "#FF6B6B"
+    },
+    "light": {
+      "background": "#F4F7F3",
+      "surface": "#FFFFFF",
+      "surfaceRaised": "#EAF0EB",
+      "text": "#101714",
+      "textMuted": "#63706B",
+      "primary": "#5C8F0A",
+      "secondary": "#007FA3",
+      "border": "#D3DDD6",
+      "danger": "#C93838"
+    }
+  },
+  "spacing": { "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24, "2xl": 32, "3xl": 48 },
+  "radius": { "sm": 10, "md": 16, "lg": 22, "xl": 30, "pill": 999 },
+  "touchTarget": { "minimum": 44, "primary": 56 }
+}

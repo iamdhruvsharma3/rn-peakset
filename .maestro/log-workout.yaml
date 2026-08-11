@@ -1,0 +1,18 @@
+appId: com.peakset.personal
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Build the trend."
+- tapOn: "Add exercise"
+- tapOn: "Log Barbell Bench Press"
+- tapOn: "Weight value"
+- eraseText
+- inputText: "80"
+- tapOn: "Reps value"
+- eraseText
+- inputText: "8"
+- tapOn: "Save top set"
+- assertVisible: "Momentum, locked."
+- assertVisible: "Barbell Bench Press"
+- assertVisible: "80"
+- assertVisible: "8"
