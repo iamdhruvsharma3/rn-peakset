@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type {
+  BodyMeasurement,
   CalorieEntry,
   DailyPerformance,
   Exercise,
@@ -8,6 +9,11 @@ import type {
   PerformancePoint,
   Supplement,
   SupplementLog,
+  WorkoutSession,
+  WorkoutSet,
+  WorkoutSetKind,
+  WorkoutTemplate,
+  WorkoutTemplateExercise,
   WaterEntry,
 } from '@/domain/models';
 import { SEED_EXERCISES } from './seedExercises';
@@ -41,8 +47,63 @@ interface CalorieEntryRow {
   name: string;
   calories: number;
   protein_g: number;
+  carbs_g: number;
+  fats_g: number;
+  is_shortcut: number;
   created_at: string;
 }
+
+interface WorkoutTemplateRow {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  is_built_in: number;
+  created_at: string;
+}
+
+interface WorkoutTemplateExerciseRow {
+  template_id: string;
+  exercise_id: string;
+  exercise_name: string;
+  muscle_group: string;
+  position: number;
+}
+
+interface WorkoutSessionRow {
+  id: string;
+  performed_on: string;
+  template_id: string | null;
+  name: string;
+  completed_at: string | null;
+  created_at: string;
+}
+
+interface WorkoutSetRow {
+  id: string;
+  session_id: string;
+  exercise_id: string;
+  exercise_name: string;
+  muscle_group: string;
+  set_number: number;
+  kind: WorkoutSetKind;
+  weight_kg: number;
+  reps: number;
+  created_at: string;
+}
+
+interface BodyMeasurementRow {
+  id: string;
+  measured_on: string;
+  body_weight_kg: number | null;
+  waist_cm: number | null;
+  chest_cm: number | null;
+  arm_cm: number | null;
+  thigh_cm: number | null;
+  created_at: string;
+}
+
+interface ProgressPhotoRow { id: string; measured_on: string; uri: string; note: string; created_at: string; }
 
 interface WaterEntryRow {
   id: string;
@@ -99,8 +160,31 @@ export function mapCalorieEntryRow(row: CalorieEntryRow): CalorieEntry {
     name: row.name,
     calories: row.calories,
     proteinG: row.protein_g,
+    carbsG: row.carbs_g,
+    fatsG: row.fats_g,
+    isShortcut: row.is_shortcut === 1,
     createdAt: row.created_at,
   };
+}
+
+function mapWorkoutTemplateRow(row: WorkoutTemplateRow): WorkoutTemplate {
+  return { id: row.id, name: row.name, description: row.description, color: row.color, isBuiltIn: row.is_built_in === 1, createdAt: row.created_at };
+}
+
+function mapWorkoutTemplateExerciseRow(row: WorkoutTemplateExerciseRow): WorkoutTemplateExercise {
+  return { templateId: row.template_id, exerciseId: row.exercise_id, exerciseName: row.exercise_name, muscleGroup: row.muscle_group as MuscleGroup, position: row.position };
+}
+
+function mapWorkoutSessionRow(row: WorkoutSessionRow): WorkoutSession {
+  return { id: row.id, performedOn: row.performed_on, templateId: row.template_id, name: row.name, completedAt: row.completed_at, createdAt: row.created_at };
+}
+
+function mapWorkoutSetRow(row: WorkoutSetRow): WorkoutSet {
+  return { id: row.id, sessionId: row.session_id, exerciseId: row.exercise_id, exerciseName: row.exercise_name, muscleGroup: row.muscle_group as MuscleGroup, setNumber: row.set_number, kind: row.kind, weightKg: row.weight_kg, reps: row.reps, createdAt: row.created_at };
+}
+
+function mapBodyMeasurementRow(row: BodyMeasurementRow): BodyMeasurement {
+  return { id: row.id, measuredOn: row.measured_on, bodyWeightKg: row.body_weight_kg, waistCm: row.waist_cm, chestCm: row.chest_cm, armCm: row.arm_cm, thighCm: row.thigh_cm, createdAt: row.created_at };
 }
 
 export function mapWaterEntryRow(row: WaterEntryRow): WaterEntry {
@@ -159,6 +243,12 @@ const DEFAULT_SUPPLEMENTS = [
   { id: 'supp-multivitamin', name: 'Multivitamin', dosage: '1 serving' },
 ];
 
+const DEFAULT_TEMPLATES: { id: string; name: string; description: string; color: string; exerciseIds: string[] }[] = [
+  { id: 'template-push', name: 'Push', description: 'Chest, shoulders and triceps', color: '#B7F34A', exerciseIds: ['barbell-bench-press', 'incline-dumbbell-press', 'dumbbell-shoulder-press', 'lateral-raise', 'triceps-pushdown'] },
+  { id: 'template-pull', name: 'Pull', description: 'Back and biceps', color: '#5AD7FF', exerciseIds: ['pull-up', 'barbell-row', 'lat-pulldown', 'face-pull', 'barbell-curl'] },
+  { id: 'template-legs', name: 'Legs', description: 'Quads, hamstrings, glutes and calves', color: '#FFCF5A', exerciseIds: ['barbell-back-squat', 'romanian-deadlift', 'leg-press', 'leg-curl', 'standing-calf-raise'] },
+];
+
 export async function seedSupplementCatalogue(db: SQLiteDatabase): Promise<void> {
   const now = new Date().toISOString();
   await runDatabaseTransaction(db, async (txn) => {
@@ -176,12 +266,32 @@ export async function seedSupplementCatalogue(db: SQLiteDatabase): Promise<void>
   });
 }
 
+export async function seedWorkoutTemplates(db: SQLiteDatabase): Promise<void> {
+  const now = new Date().toISOString();
+  await runDatabaseTransaction(db, async (txn) => {
+    for (const template of DEFAULT_TEMPLATES) {
+      await txn.runAsync(
+        `INSERT OR IGNORE INTO workout_templates (id, name, description, color, is_built_in, created_at)
+         VALUES (?, ?, ?, ?, 1, ?)`,
+        template.id, template.name, template.description, template.color, now,
+      );
+      for (const [position, exerciseId] of template.exerciseIds.entries()) {
+        await txn.runAsync(
+          `INSERT OR IGNORE INTO workout_template_exercises (template_id, exercise_id, position)
+           VALUES (?, ?, ?)`,
+          template.id, exerciseId, position,
+        );
+      }
+    }
+  });
+}
+
 export async function listCalorieEntriesForDate(
   db: SQLiteDatabase,
   dateKey: string,
 ): Promise<CalorieEntry[]> {
   const rows = await db.getAllAsync<CalorieEntryRow>(
-    `SELECT id, logged_on, name, calories, protein_g, created_at
+    `SELECT id, logged_on, name, calories, protein_g, carbs_g, fats_g, is_shortcut, created_at
      FROM calorie_entries
      WHERE logged_on = ?
      ORDER BY created_at DESC`,
@@ -192,7 +302,7 @@ export async function listCalorieEntriesForDate(
 
 export async function listAllCalorieEntries(db: SQLiteDatabase): Promise<CalorieEntry[]> {
   const rows = await db.getAllAsync<CalorieEntryRow>(
-    `SELECT id, logged_on, name, calories, protein_g, created_at
+    `SELECT id, logged_on, name, calories, protein_g, carbs_g, fats_g, is_shortcut, created_at
      FROM calorie_entries
      ORDER BY logged_on ASC, created_at ASC`,
   );
@@ -201,18 +311,33 @@ export async function listAllCalorieEntries(db: SQLiteDatabase): Promise<Calorie
 
 export async function addCalorieEntry(
   db: SQLiteDatabase,
-  input: { loggedOn: string; name: string; calories: number; proteinG?: number },
+  input: { loggedOn: string; name: string; calories: number; proteinG?: number; carbsG?: number; fatsG?: number; isShortcut?: boolean },
 ): Promise<void> {
   await db.runAsync(
-    `INSERT INTO calorie_entries (id, logged_on, name, calories, protein_g, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO calorie_entries (id, logged_on, name, calories, protein_g, carbs_g, fats_g, is_shortcut, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     createId('meal'),
     input.loggedOn,
     input.name.trim(),
     Math.round(input.calories),
     input.proteinG ?? 0,
+    input.carbsG ?? 0,
+    input.fatsG ?? 0,
+    input.isShortcut ? 1 : 0,
     new Date().toISOString(),
   );
+}
+
+export async function toggleCalorieShortcut(db: SQLiteDatabase, id: string): Promise<void> {
+  await db.runAsync('UPDATE calorie_entries SET is_shortcut = CASE is_shortcut WHEN 1 THEN 0 ELSE 1 END WHERE id = ?', id);
+}
+
+export async function listFoodShortcuts(db: SQLiteDatabase): Promise<CalorieEntry[]> {
+  const rows = await db.getAllAsync<CalorieEntryRow>(
+    `SELECT id, logged_on, name, calories, protein_g, carbs_g, fats_g, is_shortcut, created_at
+     FROM calorie_entries WHERE is_shortcut = 1 GROUP BY name COLLATE NOCASE ORDER BY created_at DESC LIMIT 8`,
+  );
+  return rows.map(mapCalorieEntryRow);
 }
 
 export async function deleteCalorieEntry(db: SQLiteDatabase, id: string): Promise<void> {
@@ -345,6 +470,135 @@ export async function archiveSupplement(db: SQLiteDatabase, supplementId: string
     'UPDATE supplements SET is_archived = 1 WHERE id = ? AND is_custom = 1',
     supplementId,
   );
+}
+
+export async function listWorkoutTemplates(db: SQLiteDatabase): Promise<WorkoutTemplate[]> {
+  const rows = await db.getAllAsync<WorkoutTemplateRow>(
+    'SELECT id, name, description, color, is_built_in, created_at FROM workout_templates ORDER BY is_built_in DESC, name COLLATE NOCASE',
+  );
+  return rows.map(mapWorkoutTemplateRow);
+}
+
+export async function listTemplateExercises(db: SQLiteDatabase, templateId: string): Promise<WorkoutTemplateExercise[]> {
+  const rows = await db.getAllAsync<WorkoutTemplateExerciseRow>(
+    `SELECT te.template_id, te.exercise_id, e.name AS exercise_name, e.muscle_group, te.position
+     FROM workout_template_exercises te JOIN exercises e ON e.id = te.exercise_id
+     WHERE te.template_id = ? ORDER BY te.position`,
+    templateId,
+  );
+  return rows.map(mapWorkoutTemplateExerciseRow);
+}
+
+export async function createWorkoutTemplate(
+  db: SQLiteDatabase,
+  input: { name: string; description?: string; exerciseIds: string[]; color?: string },
+): Promise<void> {
+  const id = createId('template');
+  await runDatabaseTransaction(db, async (txn) => {
+    await txn.runAsync(
+      `INSERT INTO workout_templates (id, name, description, color, is_built_in, created_at)
+       VALUES (?, ?, ?, ?, 0, ?)`,
+      id, input.name.trim(), input.description?.trim() ?? '', input.color ?? '#B7F34A', new Date().toISOString(),
+    );
+    for (const [position, exerciseId] of input.exerciseIds.entries()) {
+      await txn.runAsync('INSERT INTO workout_template_exercises (template_id, exercise_id, position) VALUES (?, ?, ?)', id, exerciseId, position);
+    }
+  });
+}
+
+export async function deleteWorkoutTemplate(db: SQLiteDatabase, templateId: string): Promise<void> {
+  await db.runAsync('DELETE FROM workout_templates WHERE id = ?', templateId);
+}
+
+export async function startWorkoutSession(
+  db: SQLiteDatabase,
+  input: { name: string; templateId?: string | null; performedOn: string },
+): Promise<WorkoutSession> {
+  const id = createId('workout');
+  const createdAt = new Date().toISOString();
+  await db.runAsync(
+    `INSERT INTO workout_sessions (id, performed_on, template_id, name, completed_at, created_at)
+     VALUES (?, ?, ?, ?, NULL, ?)`, id, input.performedOn, input.templateId ?? null, input.name.trim(), createdAt,
+  );
+  return { id, performedOn: input.performedOn, templateId: input.templateId ?? null, name: input.name.trim(), completedAt: null, createdAt };
+}
+
+export async function completeWorkoutSession(db: SQLiteDatabase, sessionId: string): Promise<void> {
+  await db.runAsync('UPDATE workout_sessions SET completed_at = ? WHERE id = ?', new Date().toISOString(), sessionId);
+}
+
+export async function listWorkoutSessions(db: SQLiteDatabase): Promise<WorkoutSession[]> {
+  const rows = await db.getAllAsync<WorkoutSessionRow>(
+    'SELECT id, performed_on, template_id, name, completed_at, created_at FROM workout_sessions ORDER BY performed_on DESC, created_at DESC',
+  );
+  return rows.map(mapWorkoutSessionRow);
+}
+
+export async function listWorkoutSets(db: SQLiteDatabase, sessionId?: string): Promise<WorkoutSet[]> {
+  const where = sessionId ? 'WHERE s.session_id = ?' : '';
+  const rows = await db.getAllAsync<WorkoutSetRow>(
+    `SELECT s.id, s.session_id, s.exercise_id, e.name AS exercise_name, e.muscle_group,
+            s.set_number, s.kind, s.weight_kg, s.reps, s.created_at
+     FROM workout_sets s JOIN exercises e ON e.id = s.exercise_id ${where}
+     ORDER BY s.created_at ASC`,
+    ...(sessionId ? [sessionId] : []),
+  );
+  return rows.map(mapWorkoutSetRow);
+}
+
+export async function addWorkoutSet(
+  db: SQLiteDatabase,
+  input: { sessionId: string; exerciseId: string; kind: WorkoutSetKind; weightKg: number; reps: number },
+): Promise<void> {
+  const last = await db.getFirstAsync<{ set_number: number }>(
+    'SELECT set_number FROM workout_sets WHERE session_id = ? AND exercise_id = ? ORDER BY set_number DESC LIMIT 1', input.sessionId, input.exerciseId,
+  );
+  await db.runAsync(
+    `INSERT INTO workout_sets (id, session_id, exercise_id, set_number, kind, weight_kg, reps, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    createId('workset'), input.sessionId, input.exerciseId, (last?.set_number ?? 0) + 1, input.kind, input.weightKg, input.reps, new Date().toISOString(),
+  );
+}
+
+export async function deleteWorkoutSet(db: SQLiteDatabase, id: string): Promise<void> {
+  await db.runAsync('DELETE FROM workout_sets WHERE id = ?', id);
+}
+
+export async function listBodyMeasurements(db: SQLiteDatabase): Promise<BodyMeasurement[]> {
+  const rows = await db.getAllAsync<BodyMeasurementRow>(
+    `SELECT id, measured_on, body_weight_kg, waist_cm, chest_cm, arm_cm, thigh_cm, created_at
+     FROM body_measurements ORDER BY measured_on ASC`,
+  );
+  return rows.map(mapBodyMeasurementRow);
+}
+
+export async function upsertBodyMeasurement(
+  db: SQLiteDatabase,
+  input: Omit<BodyMeasurement, 'id' | 'createdAt'>,
+): Promise<void> {
+  const now = new Date().toISOString();
+  await db.runAsync(
+    `INSERT INTO body_measurements
+     (id, measured_on, body_weight_kg, waist_cm, chest_cm, arm_cm, thigh_cm, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(measured_on) DO UPDATE SET
+       body_weight_kg = excluded.body_weight_kg, waist_cm = excluded.waist_cm,
+       chest_cm = excluded.chest_cm, arm_cm = excluded.arm_cm, thigh_cm = excluded.thigh_cm`,
+    createId('measure'), input.measuredOn, input.bodyWeightKg, input.waistCm, input.chestCm, input.armCm, input.thighCm, now,
+  );
+}
+
+export async function listProgressPhotos(db: SQLiteDatabase): Promise<{ id: string; measuredOn: string; uri: string; note: string; createdAt: string }[]> {
+  const rows = await db.getAllAsync<ProgressPhotoRow>('SELECT id, measured_on, uri, note, created_at FROM progress_photos ORDER BY measured_on DESC, created_at DESC');
+  return rows.map((row) => ({ id: row.id, measuredOn: row.measured_on, uri: row.uri, note: row.note, createdAt: row.created_at }));
+}
+
+export async function addProgressPhoto(db: SQLiteDatabase, input: { measuredOn: string; uri: string; note?: string }): Promise<void> {
+  await db.runAsync('INSERT INTO progress_photos (id, measured_on, uri, note, created_at) VALUES (?, ?, ?, ?, ?)', createId('photo'), input.measuredOn, input.uri, input.note?.trim() ?? '', new Date().toISOString());
+}
+
+export async function deleteProgressPhoto(db: SQLiteDatabase, id: string): Promise<void> {
+  await db.runAsync('DELETE FROM progress_photos WHERE id = ?', id);
 }
 
 export async function listExercises(db: SQLiteDatabase): Promise<Exercise[]> {
@@ -560,6 +814,11 @@ export async function setPreference(
 
 export async function resetUserData(db: SQLiteDatabase): Promise<void> {
   await runDatabaseTransaction(db, async (txn) => {
+    await txn.runAsync('DELETE FROM workout_sets');
+    await txn.runAsync('DELETE FROM workout_sessions');
+    await txn.runAsync('DELETE FROM workout_templates WHERE is_built_in = 0');
+    await txn.runAsync('DELETE FROM body_measurements');
+    await txn.runAsync('DELETE FROM progress_photos');
     await txn.runAsync('DELETE FROM supplement_logs');
     await txn.runAsync('DELETE FROM calorie_entries');
     await txn.runAsync('DELETE FROM water_entries');

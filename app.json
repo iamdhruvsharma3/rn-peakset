@@ -50,6 +50,13 @@
       ],
       "expo-sqlite",
       "expo-sharing",
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "PeakSet uses your photos only when you choose a private progress photo."
+        }
+      ],
       [
         "expo-build-properties",
         {

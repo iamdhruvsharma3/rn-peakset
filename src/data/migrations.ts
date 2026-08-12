@@ -99,6 +99,80 @@ CREATE INDEX IF NOT EXISTS supplement_logs_date
 ON supplement_logs(logged_on);
 `;
 
+export const MIGRATION_4 = `
+ALTER TABLE calorie_entries ADD COLUMN carbs_g REAL NOT NULL DEFAULT 0;
+ALTER TABLE calorie_entries ADD COLUMN fats_g REAL NOT NULL DEFAULT 0;
+ALTER TABLE calorie_entries ADD COLUMN is_shortcut INTEGER NOT NULL DEFAULT 0 CHECK (is_shortcut IN (0, 1));
+
+CREATE TABLE IF NOT EXISTS workout_templates (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL COLLATE NOCASE,
+  description TEXT NOT NULL DEFAULT '',
+  color TEXT NOT NULL DEFAULT '#B7F34A',
+  is_built_in INTEGER NOT NULL DEFAULT 0 CHECK (is_built_in IN (0, 1)),
+  created_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS workout_templates_name_unique
+ON workout_templates(name COLLATE NOCASE);
+
+CREATE TABLE IF NOT EXISTS workout_template_exercises (
+  template_id TEXT NOT NULL REFERENCES workout_templates(id) ON DELETE CASCADE,
+  exercise_id TEXT NOT NULL REFERENCES exercises(id) ON DELETE RESTRICT,
+  position INTEGER NOT NULL,
+  PRIMARY KEY(template_id, exercise_id)
+);
+
+CREATE TABLE IF NOT EXISTS workout_sessions (
+  id TEXT PRIMARY KEY NOT NULL,
+  performed_on TEXT NOT NULL,
+  template_id TEXT REFERENCES workout_templates(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  completed_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS workout_sessions_date
+ON workout_sessions(performed_on DESC);
+
+CREATE TABLE IF NOT EXISTS workout_sets (
+  id TEXT PRIMARY KEY NOT NULL,
+  session_id TEXT NOT NULL REFERENCES workout_sessions(id) ON DELETE CASCADE,
+  exercise_id TEXT NOT NULL REFERENCES exercises(id) ON DELETE RESTRICT,
+  set_number INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('Warm-up', 'Working', 'Back-off')),
+  weight_kg REAL NOT NULL CHECK (weight_kg > 0),
+  reps INTEGER NOT NULL CHECK (reps > 0 AND reps <= 100),
+  created_at TEXT NOT NULL,
+  UNIQUE(session_id, exercise_id, set_number)
+);
+
+CREATE INDEX IF NOT EXISTS workout_sets_session
+ON workout_sets(session_id, created_at);
+
+CREATE INDEX IF NOT EXISTS workout_sets_exercise
+ON workout_sets(exercise_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS body_measurements (
+  id TEXT PRIMARY KEY NOT NULL,
+  measured_on TEXT NOT NULL UNIQUE,
+  body_weight_kg REAL,
+  waist_cm REAL,
+  chest_cm REAL,
+  arm_cm REAL,
+  thigh_cm REAL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS progress_photos (
+  id TEXT PRIMARY KEY NOT NULL,
+  measured_on TEXT NOT NULL,
+  uri TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+`;
+
 export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   const version = result?.user_version ?? 0;
@@ -115,5 +189,9 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
   if (version < 3) {
     await db.execAsync(MIGRATION_3);
     await db.execAsync('PRAGMA user_version = 3');
+  }
+  if (version < 4) {
+    await db.execAsync(MIGRATION_4);
+    await db.execAsync('PRAGMA user_version = 4');
   }
 }

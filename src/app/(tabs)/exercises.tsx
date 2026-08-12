@@ -30,7 +30,7 @@ function ExerciseRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Log ${exercise.name}`}
-        onPress={() => router.push({ pathname: '/log', params: { exerciseId: exercise.id } })}
+          onPress={() => router.push({ pathname: '/log', params: { exerciseId: exercise.id } })}
         style={({ pressed }) => [styles.itemMain, pressed && styles.pressed]}
       >
         <View style={[styles.icon, { backgroundColor: `${colors.secondary}14` }]}>
@@ -43,6 +43,9 @@ function ExerciseRow({
           </View>
           <AppText variant="caption" color={colors.textMuted}>{exercise.muscleGroup} · {loggedCount} logged</AppText>
         </View>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`View ${exercise.name} details`} onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.id } })} style={styles.detailAction}>
+        <Ionicons name="analytics-outline" color={colors.secondary} size={18} />
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -113,7 +116,7 @@ export default function ExercisesScreen() {
         />
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filters}>
         {GROUPS.map((item) => {
           const active = group === item;
           return (
@@ -183,8 +186,9 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.67 },
   search: { height: 54, borderWidth: 1, borderRadius: 17, marginTop: 25, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', gap: 10 },
   searchInput: { flex: 1, height: '100%', fontSize: 15 },
-  filters: { gap: 8, paddingVertical: 14, paddingRight: 20 },
-  filter: { minHeight: 40, borderWidth: 1, borderRadius: 13, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  filterScroll: { height: 68, flexGrow: 0 },
+  filters: { gap: 8, paddingVertical: 14, paddingRight: 20, alignItems: 'center' },
+  filter: { height: 40, borderWidth: 1, borderRadius: 13, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   filterText: { fontWeight: '700' },
   resultHeader: { marginTop: 12, marginBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   groups: { gap: 22 },
@@ -198,4 +202,5 @@ const styles = StyleSheet.create({
   exerciseName: { flexShrink: 1 },
   customTag: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
   smallAction: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  detailAction: { width: 34, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

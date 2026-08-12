@@ -9,13 +9,19 @@ import React, {
 } from 'react';
 
 import type {
+  BodyMeasurement,
   CalorieEntry,
   DailyPerformance,
-  DailyTargets,
+  MacroTargets,
   Exercise,
   MuscleGroup,
   Supplement,
   SupplementLog,
+  WorkoutSession,
+  WorkoutSet,
+  WorkoutSetKind,
+  WorkoutTemplate,
+  WorkoutTemplateExercise,
   WaterEntry,
   WeightUnit,
 } from '@/domain/models';
@@ -23,14 +29,21 @@ import { toLocalDateKey } from '@/domain/dates';
 import { getDatabase } from './database';
 import {
   addCalorieEntry,
+  addProgressPhoto,
+  addWorkoutSet,
   addWaterEntry,
   archiveExercise,
   archiveSupplement,
+  completeWorkoutSession,
   createSupplement,
+  createWorkoutTemplate,
   createCustomExercise,
   deleteCalorieEntry,
+  deleteProgressPhoto,
   deletePerformance,
   deleteWaterEntry,
+  deleteWorkoutSet,
+  deleteWorkoutTemplate,
   getPreference,
   listCalorieEntriesForDate,
   listAllCalorieEntries,
@@ -39,16 +52,26 @@ import {
   listAllSupplementLogs,
   listAllSupplementsIncludingArchived,
   listAllWaterEntries,
+  listBodyMeasurements,
   listExercises,
+  listFoodShortcuts,
   listPerformancesForDate,
+  listProgressPhotos,
   listSupplementLogsForDate,
   listSupplements,
+  listTemplateExercises,
   listWaterEntriesForDate,
+  listWorkoutSessions,
+  listWorkoutSets,
+  listWorkoutTemplates,
   resetUserData,
   setPreference,
   toggleSupplementForDate,
+  toggleCalorieShortcut,
   toggleExerciseFavorite,
   upsertPerformance,
+  upsertBodyMeasurement,
+  startWorkoutSession,
 } from './repositories';
 import { selectExerciseHistory, selectRecentExerciseIds } from './selectors';
 
@@ -64,7 +87,13 @@ interface AppDataContextValue {
   waterEntries: WaterEntry[];
   supplements: Supplement[];
   supplementLogs: SupplementLog[];
-  dailyTargets: DailyTargets;
+  dailyTargets: MacroTargets;
+  foodShortcuts: CalorieEntry[];
+  workoutTemplates: WorkoutTemplate[];
+  workoutSessions: WorkoutSession[];
+  workoutSets: WorkoutSet[];
+  bodyMeasurements: BodyMeasurement[];
+  progressPhotos: { id: string; measuredOn: string; uri: string; note: string; createdAt: string }[];
   recentExerciseIds: string[];
   unit: WeightUnit;
   themePreference: ThemePreference;
@@ -77,14 +106,25 @@ interface AppDataContextValue {
     note?: string;
   }) => Promise<void>;
   removePerformance: (id: string) => Promise<void>;
-  addCalorie: (input: { name: string; calories: number; proteinG?: number }) => Promise<void>;
+  addCalorie: (input: { name: string; calories: number; proteinG?: number; carbsG?: number; fatsG?: number; isShortcut?: boolean }) => Promise<void>;
   removeCalorie: (id: string) => Promise<void>;
+  toggleFoodShortcut: (id: string) => Promise<void>;
   addWater: (amountMl: number) => Promise<void>;
   removeWater: (id: string) => Promise<void>;
   addSupplement: (input: { name: string; dosage?: string }) => Promise<void>;
   toggleSupplement: (supplementId: string) => Promise<void>;
   archiveCustomSupplement: (supplementId: string) => Promise<void>;
-  setDailyTargets: (targets: DailyTargets) => Promise<void>;
+  setDailyTargets: (targets: MacroTargets) => Promise<void>;
+  getTemplateExercises: (templateId: string) => Promise<WorkoutTemplateExercise[]>;
+  createTemplate: (input: { name: string; description?: string; exerciseIds: string[]; color?: string }) => Promise<void>;
+  deleteTemplate: (templateId: string) => Promise<void>;
+  startWorkout: (input: { name: string; templateId?: string | null }) => Promise<WorkoutSession>;
+  completeWorkout: (sessionId: string) => Promise<void>;
+  addSetToWorkout: (input: { sessionId: string; exerciseId: string; kind: WorkoutSetKind; weightKg: number; reps: number }) => Promise<void>;
+  removeWorkoutSet: (id: string) => Promise<void>;
+  saveBodyMeasurement: (input: Omit<BodyMeasurement, 'id' | 'createdAt'>) => Promise<void>;
+  addBodyPhoto: (input: { uri: string; note?: string }) => Promise<void>;
+  removeBodyPhoto: (id: string) => Promise<void>;
   addCustomExercise: (name: string, muscleGroup: MuscleGroup) => Promise<Exercise>;
   toggleFavorite: (exerciseId: string) => Promise<void>;
   archiveCustomExercise: (exerciseId: string) => Promise<void>;
@@ -115,7 +155,13 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [waterEntries, setWaterEntries] = useState<WaterEntry[]>([]);
   const [supplements, setSupplements] = useState<Supplement[]>([]);
   const [supplementLogs, setSupplementLogs] = useState<SupplementLog[]>([]);
-  const [dailyTargets, setDailyTargetsState] = useState<DailyTargets>({ calories: 2200, waterMl: 3000 });
+  const [dailyTargets, setDailyTargetsState] = useState<MacroTargets>({ calories: 2200, waterMl: 3000, proteinG: 160, carbsG: 250, fatsG: 70, deload: false });
+  const [foodShortcuts, setFoodShortcuts] = useState<CalorieEntry[]>([]);
+  const [workoutTemplates, setWorkoutTemplates] = useState<WorkoutTemplate[]>([]);
+  const [workoutSessions, setWorkoutSessions] = useState<WorkoutSession[]>([]);
+  const [workoutSets, setWorkoutSets] = useState<WorkoutSet[]>([]);
+  const [bodyMeasurements, setBodyMeasurements] = useState<BodyMeasurement[]>([]);
+  const [progressPhotos, setProgressPhotos] = useState<{ id: string; measuredOn: string; uri: string; note: string; createdAt: string }[]>([]);
   const [unit, setUnitState] = useState<WeightUnit>('kg');
   const [themePreference, setThemeState] = useState<ThemePreference>('dark');
 
@@ -133,6 +179,16 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       savedTheme,
       savedCalorieTarget,
       savedWaterTarget,
+      savedProteinTarget,
+      savedCarbsTarget,
+      savedFatsTarget,
+      savedDeload,
+      nextShortcuts,
+      nextTemplates,
+      nextSessions,
+      nextSets,
+      nextMeasurements,
+      nextPhotos,
     ] = await Promise.all([
       listExercises(db),
       listPerformancesForDate(db, dateKey),
@@ -145,6 +201,16 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       getPreference(db, 'theme'),
       getPreference(db, 'calorieTarget'),
       getPreference(db, 'waterTargetMl'),
+      getPreference(db, 'proteinTargetG'),
+      getPreference(db, 'carbsTargetG'),
+      getPreference(db, 'fatsTargetG'),
+      getPreference(db, 'deloadMode'),
+      listFoodShortcuts(db),
+      listWorkoutTemplates(db),
+      listWorkoutSessions(db),
+      listWorkoutSets(db),
+      listBodyMeasurements(db),
+      listProgressPhotos(db),
     ]);
     setExercises(nextExercises);
     setTodayPerformances(today);
@@ -155,10 +221,23 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     setSupplementLogs(nextSupplementLogs);
     const calories = Number(savedCalorieTarget);
     const waterMl = Number(savedWaterTarget);
+    const proteinG = Number(savedProteinTarget);
+    const carbsG = Number(savedCarbsTarget);
+    const fatsG = Number(savedFatsTarget);
     setDailyTargetsState({
       calories: Number.isFinite(calories) && calories > 0 ? calories : 2200,
       waterMl: Number.isFinite(waterMl) && waterMl > 0 ? waterMl : 3000,
+      proteinG: Number.isFinite(proteinG) && proteinG > 0 ? proteinG : 160,
+      carbsG: Number.isFinite(carbsG) && carbsG > 0 ? carbsG : 250,
+      fatsG: Number.isFinite(fatsG) && fatsG > 0 ? fatsG : 70,
+      deload: savedDeload === 'true',
     });
+    setFoodShortcuts(nextShortcuts);
+    setWorkoutTemplates(nextTemplates);
+    setWorkoutSessions(nextSessions);
+    setWorkoutSets(nextSets);
+    setBodyMeasurements(nextMeasurements);
+    setProgressPhotos(nextPhotos);
     if (savedUnit === 'kg' || savedUnit === 'lb') setUnitState(savedUnit);
     if (savedTheme === 'dark' || savedTheme === 'light' || savedTheme === 'system') {
       setThemeState(savedTheme);
@@ -216,6 +295,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     supplements,
     supplementLogs,
     dailyTargets,
+    foodShortcuts,
+    workoutTemplates,
+    workoutSessions,
+    workoutSets,
+    bodyMeasurements,
+    progressPhotos,
     recentExerciseIds: selectRecentExerciseIds(allPerformances),
     unit,
     themePreference,
@@ -239,6 +324,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     removeCalorie: async (id) => {
       if (!database) throw new Error('Local database is not ready');
       await withRefresh(() => deleteCalorieEntry(database, id));
+    },
+    toggleFoodShortcut: async (id) => {
+      if (!database) throw new Error('Local database is not ready');
+      await withRefresh(() => toggleCalorieShortcut(database, id));
     },
     addWater: async (amountMl) => {
       if (!database) throw new Error('Local database is not ready');
@@ -266,7 +355,53 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       await Promise.all([
         setPreference(database, 'calorieTarget', String(targets.calories)),
         setPreference(database, 'waterTargetMl', String(targets.waterMl)),
+        setPreference(database, 'proteinTargetG', String(targets.proteinG)),
+        setPreference(database, 'carbsTargetG', String(targets.carbsG)),
+        setPreference(database, 'fatsTargetG', String(targets.fatsG)),
+        setPreference(database, 'deloadMode', String(targets.deload)),
       ]);
+    },
+    getTemplateExercises: async (templateId) => {
+      if (!database) return [];
+      return listTemplateExercises(database, templateId);
+    },
+    createTemplate: async (input) => {
+      if (!database) throw new Error('Local database is not ready');
+      await withRefresh(() => createWorkoutTemplate(database, input));
+    },
+    deleteTemplate: async (templateId) => {
+      if (!database) throw new Error('Local database is not ready');
+      await withRefresh(() => deleteWorkoutTemplate(database, templateId));
+    },
+    startWorkout: async (input) => {
+      if (!database) throw new Error('Local database is not ready');
+      const session = await startWorkoutSession(database, { ...input, performedOn: toLocalDateKey() });
+      await load(database);
+      return session;
+    },
+    completeWorkout: async (sessionId) => {
+      if (!database) throw new Error('Local database is not ready');
+      await withRefresh(() => completeWorkoutSession(database, sessionId));
+    },
+    addSetToWorkout: async (input) => {
+      if (!database) throw new Error('Local database is not ready');
+      await withRefresh(() => addWorkoutSet(database, input));
+    },
+    removeWorkoutSet: async (id) => {
+      if (!database) throw new Error('Local database is not ready');
+      await withRefresh(() => deleteWorkoutSet(database, id));
+    },
+    saveBodyMeasurement: async (input) => {
+      if (!database) throw new Error('Local database is not ready');
+      await withRefresh(() => upsertBodyMeasurement(database, input));
+    },
+    addBodyPhoto: async (input) => {
+      if (!database) throw new Error('Local database is not ready');
+      await withRefresh(() => addProgressPhoto(database, { ...input, measuredOn: toLocalDateKey() }));
+    },
+    removeBodyPhoto: async (id) => {
+      if (!database) throw new Error('Local database is not ready');
+      await withRefresh(() => deleteProgressPhoto(database, id));
     },
     addCustomExercise: async (name, muscleGroup) => {
       if (!database) throw new Error('Local database is not ready');
@@ -322,6 +457,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     dailyTargets,
     error,
     exercises,
+    foodShortcuts,
     load,
     ready,
     refresh,
@@ -330,6 +466,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     supplementLogs,
     supplements,
     unit,
+    workoutSessions,
+    workoutSets,
+    workoutTemplates,
+    bodyMeasurements,
+    progressPhotos,
     waterEntries,
     withRefresh,
   ]);

@@ -155,13 +155,16 @@ export async function restoreBackupDocument(
     if (document.version === 2) {
       for (const item of document.calorieEntries) {
         await txn.runAsync(
-          `INSERT INTO calorie_entries (id, logged_on, name, calories, protein_g, created_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO calorie_entries (id, logged_on, name, calories, protein_g, carbs_g, fats_g, is_shortcut, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           item.id,
           item.loggedOn,
           item.name,
           item.calories,
           item.proteinG,
+          item.carbsG,
+          item.fatsG,
+          item.isShortcut ? 1 : 0,
           item.createdAt,
         );
       }

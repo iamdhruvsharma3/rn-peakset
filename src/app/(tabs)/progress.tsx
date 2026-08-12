@@ -49,6 +49,7 @@ export default function ProgressScreen() {
   return (
     <Screen>
       <AppText variant="label" color={colors.primary} style={styles.eyebrow}>PROGRESS / SIGNAL</AppText>
+      <Pressable accessibilityRole="button" accessibilityLabel="Open weekly insights" onPress={() => router.push('/insights')} style={[styles.insightsLink, { borderColor: colors.border }]}><Ionicons name="grid-outline" color={colors.secondary} size={17} /><AppText variant="caption" color={colors.secondary}>INSIGHTS</AppText></Pressable>
       <AppText variant="display" style={styles.title}>See what’s moving.</AppText>
       <AppText color={colors.textMuted} style={styles.subtitle}>A clear view of load, reps, and estimated strength.</AppText>
 
@@ -74,7 +75,7 @@ export default function ProgressScreen() {
                         key={exercise.id}
                         accessibilityRole="button"
                         accessibilityState={{ selected: active }}
-                        onPress={() => setSelectedId(exercise.id)}
+                  onPress={() => setSelectedId(exercise.id)}
                         style={[
                           styles.exerciseChip,
                           { backgroundColor: active ? colors.primary : colors.surface, borderColor: active ? colors.primary : colors.border },
@@ -167,6 +168,7 @@ export default function ProgressScreen() {
 
 const styles = StyleSheet.create({
   eyebrow: { fontWeight: '700', letterSpacing: 1.8 },
+  insightsLink: { position: 'absolute', top: 0, right: 0, minHeight: 34, borderWidth: 1, borderRadius: 11, paddingHorizontal: 9, flexDirection: 'row', gap: 4, alignItems: 'center' },
   title: { marginTop: 8 },
   subtitle: { marginTop: 7, maxWidth: 330 },
   emptyWrap: { marginTop: 32 },

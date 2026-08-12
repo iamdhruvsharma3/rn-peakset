@@ -1,0 +1,88 @@
+{
+  "pairs": [
+    {
+      "pair": "horizontal-1",
+      "A": "screen-right",
+      "B": "screen-left",
+      "reason": "A faces/aims to screen-right; B is mirrored to screen-left"
+    },
+    {
+      "pair": "horizontal-2",
+      "A": "screen-right",
+      "B": "screen-left",
+      "reason": "A\u2019s head and eyes turn right; B turns left"
+    },
+    {
+      "pair": "horizontal-3",
+      "A": "screen-right",
+      "B": "screen-left",
+      "reason": "A is in right-facing profile; B is left-facing profile"
+    },
+    {
+      "pair": "horizontal-4",
+      "A": "screen-right",
+      "B": "screen-left",
+      "reason": "A faces right in profile; B faces left"
+    },
+    {
+      "pair": "horizontal-5",
+      "A": "ambiguous",
+      "B": "screen-left",
+      "reason": "A is frontal with no clear horizontal aim; B faces left"
+    },
+    {
+      "pair": "horizontal-6",
+      "A": "screen-left",
+      "B": "screen-right",
+      "reason": "A faces left in profile; B faces right"
+    },
+    {
+      "pair": "horizontal-7",
+      "A": "screen-right",
+      "B": "screen-left",
+      "reason": "A turns right; B turns left"
+    },
+    {
+      "pair": "vertical-1",
+      "A": "up",
+      "B": "down",
+      "reason": "A has a more raised, open gaze; B\u2019s eyelids and chin sit lower"
+    },
+    {
+      "pair": "vertical-2",
+      "A": "ambiguous",
+      "B": "ambiguous",
+      "reason": "no readable vertical tilt at sprite size"
+    },
+    {
+      "pair": "vertical-3",
+      "A": "ambiguous",
+      "B": "ambiguous",
+      "reason": "no readable vertical tilt at sprite size"
+    },
+    {
+      "pair": "vertical-4",
+      "A": "ambiguous",
+      "B": "ambiguous",
+      "reason": "no readable vertical tilt at sprite size"
+    },
+    {
+      "pair": "vertical-5",
+      "A": "ambiguous",
+      "B": "ambiguous",
+      "reason": "no readable vertical tilt at sprite size"
+    },
+    {
+      "pair": "vertical-6",
+      "A": "ambiguous",
+      "B": "ambiguous",
+      "reason": "no readable vertical tilt at sprite size"
+    },
+    {
+      "pair": "vertical-7",
+      "A": "down",
+      "B": "ambiguous",
+      "reason": "A\u2019s head is tucked with lowered eyes; B has no clear vertical cue"
+    }
+  ]
+}

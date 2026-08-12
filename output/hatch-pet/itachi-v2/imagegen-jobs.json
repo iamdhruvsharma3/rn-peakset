@@ -410,7 +410,7 @@
     {
       "id": "look-cardinals",
       "kind": "look-cardinal-strip",
-      "status": "pending",
+      "status": "complete",
       "prompt_file": "prompts/look-cardinals.md",
       "repair_prompt_files": {
         "000": "prompts/look-anchor-repairs/000.md",
@@ -483,12 +483,14 @@
       "derivation_policy": {
         "may_derive": false,
         "reason": "cardinal directions require grounded pet-specific generation"
-      }
+      },
+      "source_path": "decoded/look-cardinals.png",
+      "completed_at": "2026-08-12T10:12:53Z"
     },
     {
       "id": "look-row-9",
       "kind": "look-row-strip",
-      "status": "pending",
+      "status": "complete",
       "prompt_file": "prompts/rows/look-row-9.md",
       "retry_prompt_file": "prompts/row-retries/look-row-9.md",
       "input_images": [
@@ -543,12 +545,14 @@
       },
       "coherent_synthesis_required": true,
       "individual_cell_packaging_allowed": false,
-      "packaging_eligible": true
+      "packaging_eligible": true,
+      "source_path": "decoded/look-row-9.png",
+      "completed_at": "2026-08-12T10:12:53Z"
     },
     {
       "id": "look-row-10",
       "kind": "look-row-strip",
-      "status": "pending",
+      "status": "complete",
       "prompt_file": "prompts/rows/look-row-10.md",
       "retry_prompt_file": "prompts/row-retries/look-row-10.md",
       "input_images": [
@@ -609,7 +613,9 @@
       },
       "coherent_synthesis_required": true,
       "individual_cell_packaging_allowed": false,
-      "packaging_eligible": true
+      "packaging_eligible": true,
+      "source_path": "decoded/look-row-10.png",
+      "completed_at": "2026-08-12T10:12:53Z"
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { MIGRATION_1, MIGRATION_3 } from '../migrations';
+import { MIGRATION_1, MIGRATION_3, MIGRATION_4 } from '../migrations';
 import { mapExerciseRow, mapPerformanceRow } from '../repositories';
 import { SEED_EXERCISES } from '../seedExercises';
 
@@ -27,6 +27,15 @@ describe('local data model', () => {
     expect(MIGRATION_3).toContain('CREATE TABLE IF NOT EXISTS water_entries');
     expect(MIGRATION_3).toContain('CREATE TABLE IF NOT EXISTS supplements');
     expect(MIGRATION_3).toContain('PRIMARY KEY(supplement_id, logged_on)');
+  });
+
+  it('adds routines, multi-set sessions, measurements, and macro data', () => {
+    expect(MIGRATION_4).toContain('ALTER TABLE calorie_entries ADD COLUMN carbs_g');
+    expect(MIGRATION_4).toContain('CREATE TABLE IF NOT EXISTS workout_templates');
+    expect(MIGRATION_4).toContain('CREATE TABLE IF NOT EXISTS workout_sets');
+    expect(MIGRATION_4).toContain("kind IN ('Warm-up', 'Working', 'Back-off')");
+    expect(MIGRATION_4).toContain('CREATE TABLE IF NOT EXISTS body_measurements');
+    expect(MIGRATION_4).toContain('CREATE TABLE IF NOT EXISTS progress_photos');
   });
 
   it('maps SQLite flags and snake-case columns to domain models', () => {

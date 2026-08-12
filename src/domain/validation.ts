@@ -59,6 +59,9 @@ const fuelBackupSchema = backupBaseSchema.extend({
     loggedOn: z.string(),
     calories: z.number().int().positive(),
     proteinG: z.number().nonnegative(),
+    carbsG: z.number().nonnegative().default(0),
+    fatsG: z.number().nonnegative().default(0),
+    isShortcut: z.boolean().default(false),
     createdAt: z.string(),
   })),
   waterEntries: z.array(z.object({

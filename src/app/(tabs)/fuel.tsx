@@ -99,6 +99,8 @@ export default function FuelScreen() {
     toggleSupplement,
     archiveCustomSupplement,
     setDailyTargets,
+    foodShortcuts,
+    toggleFoodShortcut,
   } = useAppData();
   const { colors } = usePeakTheme();
   const [showMealForm, setShowMealForm] = useState(false);
@@ -107,15 +109,22 @@ export default function FuelScreen() {
   const [mealName, setMealName] = useState('');
   const [calories, setCalories] = useState('');
   const [protein, setProtein] = useState('');
+  const [carbs, setCarbs] = useState('');
+  const [fats, setFats] = useState('');
   const [supplementName, setSupplementName] = useState('');
   const [dosage, setDosage] = useState('');
   const [calorieTarget, setCalorieTarget] = useState(String(dailyTargets.calories));
   const [waterTarget, setWaterTarget] = useState(String(dailyTargets.waterMl));
+  const [proteinTarget, setProteinTarget] = useState(String(dailyTargets.proteinG));
+  const [carbsTarget, setCarbsTarget] = useState(String(dailyTargets.carbsG));
+  const [fatsTarget, setFatsTarget] = useState(String(dailyTargets.fatsG));
   const [saving, setSaving] = useState(false);
 
   const totals = useMemo(() => ({
     calories: calorieEntries.reduce((sum, item) => sum + item.calories, 0),
     protein: calorieEntries.reduce((sum, item) => sum + item.proteinG, 0),
+    carbs: calorieEntries.reduce((sum, item) => sum + item.carbsG, 0),
+    fats: calorieEntries.reduce((sum, item) => sum + item.fatsG, 0),
     waterMl: waterEntries.reduce((sum, item) => sum + item.amountMl, 0),
   }), [calorieEntries, waterEntries]);
   const takenIds = useMemo(
@@ -129,20 +138,24 @@ export default function FuelScreen() {
   const saveMeal = async () => {
     const calorieValue = Number(calories);
     const proteinValue = protein.trim() ? Number(protein) : 0;
+    const carbsValue = carbs.trim() ? Number(carbs) : 0;
+    const fatsValue = fats.trim() ? Number(fats) : 0;
     if (mealName.trim().length < 2 || !Number.isFinite(calorieValue) || calorieValue <= 0 || calorieValue > 10000) {
       Alert.alert('Check this meal', 'Add a meal name and calories between 1 and 10,000.');
       return;
     }
-    if (!Number.isFinite(proteinValue) || proteinValue < 0 || proteinValue > 1000) {
-      Alert.alert('Check protein', 'Protein must be between 0 and 1,000 grams.');
+    if (![proteinValue, carbsValue, fatsValue].every((value) => Number.isFinite(value) && value >= 0 && value <= 1000)) {
+      Alert.alert('Check macros', 'Macros must each be between 0 and 1,000 grams.');
       return;
     }
     setSaving(true);
     try {
-      await addCalorie({ name: mealName, calories: calorieValue, proteinG: proteinValue });
+      await addCalorie({ name: mealName, calories: calorieValue, proteinG: proteinValue, carbsG: carbsValue, fatsG: fatsValue });
       setMealName('');
       setCalories('');
       setProtein('');
+      setCarbs('');
+      setFats('');
       setShowMealForm(false);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {
@@ -179,12 +192,16 @@ export default function FuelScreen() {
   const saveTargets = async () => {
     const nextCalories = Number(calorieTarget);
     const nextWater = Number(waterTarget);
+    const nextProtein = Number(proteinTarget);
+    const nextCarbs = Number(carbsTarget);
+    const nextFats = Number(fatsTarget);
     if (!Number.isFinite(nextCalories) || nextCalories < 500 || nextCalories > 10000
-      || !Number.isFinite(nextWater) || nextWater < 250 || nextWater > 15000) {
-      Alert.alert('Check daily goals', 'Calories must be 500–10,000 and water must be 250–15,000 ml.');
+      || !Number.isFinite(nextWater) || nextWater < 250 || nextWater > 15000
+      || ![nextProtein, nextCarbs, nextFats].every((value) => Number.isFinite(value) && value > 0 && value <= 1000)) {
+      Alert.alert('Check daily goals', 'Set valid calorie, water, protein, carbohydrate, and fat goals.');
       return;
     }
-    await setDailyTargets({ calories: Math.round(nextCalories), waterMl: Math.round(nextWater) });
+    await setDailyTargets({ calories: Math.round(nextCalories), waterMl: Math.round(nextWater), proteinG: Math.round(nextProtein), carbsG: Math.round(nextCarbs), fatsG: Math.round(nextFats), deload: dailyTargets.deload });
     setEditingTargets(false);
   };
 
@@ -218,6 +235,11 @@ export default function FuelScreen() {
             <InlineInput label="Calories" value={calorieTarget} onChangeText={setCalorieTarget} placeholder="2200" numeric />
             <InlineInput label="Water (ml)" value={waterTarget} onChangeText={setWaterTarget} placeholder="3000" numeric />
           </View>
+          <View style={styles.threeColumns}>
+            <InlineInput label="Protein (g)" value={proteinTarget} onChangeText={setProteinTarget} placeholder="160" numeric />
+            <InlineInput label="Carbs (g)" value={carbsTarget} onChangeText={setCarbsTarget} placeholder="250" numeric />
+            <InlineInput label="Fats (g)" value={fatsTarget} onChangeText={setFatsTarget} placeholder="70" numeric />
+          </View>
           <GradientButton label="Save daily goals" onPress={() => void saveTargets()} />
         </GlassCard>
       ) : null}
@@ -242,6 +264,11 @@ export default function FuelScreen() {
           <View style={styles.overviewStat}><AppText variant="heading">{calorieRemaining}</AppText><AppText variant="caption" color={colors.textMuted}>KCAL LEFT</AppText></View>
           <View style={styles.overviewStat}><AppText variant="heading">{Math.round(totals.protein)}g</AppText><AppText variant="caption" color={colors.textMuted}>PROTEIN</AppText></View>
           <View style={styles.overviewStat}><AppText variant="heading">{supplementsTaken}/{supplements.length}</AppText><AppText variant="caption" color={colors.textMuted}>SUPPLEMENTS</AppText></View>
+        </View>
+        <View style={[styles.macroGrid, { borderTopColor: colors.border }]}>
+          <AppText variant="caption" color={colors.textMuted}>P <AppText color={colors.text}>{Math.round(totals.protein)}/{dailyTargets.proteinG}g</AppText></AppText>
+          <AppText variant="caption" color={colors.textMuted}>C <AppText color={colors.text}>{Math.round(totals.carbs)}/{dailyTargets.carbsG}g</AppText></AppText>
+          <AppText variant="caption" color={colors.textMuted}>F <AppText color={colors.text}>{Math.round(totals.fats)}/{dailyTargets.fatsG}g</AppText></AppText>
         </View>
       </GlassCard>
 
@@ -271,6 +298,10 @@ export default function FuelScreen() {
             <InlineInput label="Calories" value={calories} onChangeText={setCalories} placeholder="650" numeric />
             <InlineInput label="Protein (g)" value={protein} onChangeText={setProtein} placeholder="45" numeric />
           </View>
+          <View style={styles.twoColumns}>
+            <InlineInput label="Carbs (g)" value={carbs} onChangeText={setCarbs} placeholder="70" numeric />
+            <InlineInput label="Fats (g)" value={fats} onChangeText={setFats} placeholder="18" numeric />
+          </View>
           <GradientButton label={saving ? 'Saving…' : 'Add to today'} disabled={saving} onPress={() => void saveMeal()} />
         </GlassCard>
       ) : null}
@@ -286,6 +317,9 @@ export default function FuelScreen() {
               <AppText variant="caption" color={colors.textMuted}>{item.proteinG ? `${Math.round(item.proteinG)} g protein` : 'Calories logged'}</AppText>
             </View>
             <AppText variant="heading">{item.calories}</AppText>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Toggle ${item.name} as a food shortcut`} onPress={() => void toggleFoodShortcut(item.id)} style={styles.rowAction}>
+              <Ionicons name={item.isShortcut ? 'bookmark' : 'bookmark-outline'} color={item.isShortcut ? colors.primary : colors.textFaint} size={17} />
+            </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${item.name}`} onPress={() => void removeCalorie(item.id)} style={styles.rowAction}>
               <Ionicons name="close" color={colors.textFaint} size={18} />
             </Pressable>
@@ -293,6 +327,18 @@ export default function FuelScreen() {
         ))}
         {!calorieEntries.length ? <AppText color={colors.textMuted} style={styles.emptyCopy}>No food logged yet. Start with your next meal.</AppText> : null}
       </View>
+      {foodShortcuts.length ? (
+        <View style={styles.shortcutWrap}>
+          <AppText variant="label" color={colors.textMuted} style={styles.shortcutLabel}>QUICK ADD</AppText>
+          <View style={styles.shortcutList}>
+            {foodShortcuts.map((item) => (
+              <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`Quick add ${item.name}`} onPress={() => void addCalorie({ name: item.name, calories: item.calories, proteinG: item.proteinG, carbsG: item.carbsG, fatsG: item.fatsG })} style={[styles.shortcut, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+                <Ionicons name="add" size={14} color={colors.primary} /><AppText variant="caption">{item.name}</AppText>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
 
       <GlassCard style={styles.waterCard}>
         <View style={styles.waterHeader}>
@@ -411,6 +457,7 @@ const styles = StyleSheet.create({
   ringText: { alignItems: 'center', gap: 1 },
   overviewRule: { height: 1, marginVertical: 18 },
   overviewStats: { flexDirection: 'row' },
+  macroGrid: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, flexDirection: 'row', justifyContent: 'space-between' },
   overviewStat: { flex: 1, alignItems: 'center', gap: 2 },
   sectionHeader: { marginTop: 30, flexDirection: 'row', alignItems: 'center' },
   sectionEyebrow: { fontWeight: '700', letterSpacing: 1.3 },
@@ -423,12 +470,17 @@ const styles = StyleSheet.create({
   inputLabel: { fontWeight: '700', letterSpacing: 0.8 },
   input: { height: 50, borderRadius: 14, borderWidth: 1, paddingHorizontal: 13, fontSize: 15 },
   twoColumns: { flexDirection: 'row', gap: 10 },
+  threeColumns: { flexDirection: 'row', gap: 8 },
   entryList: { marginTop: 12 },
   entryRow: { minHeight: 66, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center' },
   entryIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   entryCopy: { flex: 1, minWidth: 0, marginLeft: 11, gap: 1 },
   rowAction: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center' },
   emptyCopy: { paddingVertical: 22, textAlign: 'center' },
+  shortcutWrap: { marginTop: 14 },
+  shortcutLabel: { fontWeight: '700', letterSpacing: 1.1 },
+  shortcutList: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 8 },
+  shortcut: { minHeight: 34, borderRadius: 11, borderWidth: 1, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 4 },
   waterCard: { marginTop: 26, padding: 18 },
   waterHeader: { flexDirection: 'row', alignItems: 'center' },
   waterIcon: { width: 52, height: 52, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
@@ -10,9 +10,11 @@ import { GlassCard } from '@/components/ui/GlassCard';
 import { Screen } from '@/components/ui/Screen';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useAppData, type ThemePreference } from '@/data/AppDataProvider';
+import { getPreference, setPreference } from '@/data/repositories';
 import type { WeightUnit } from '@/domain/models';
 import { createBackupDocument, parseBackupDocument, restoreBackupDocument } from '@/services/backupService';
 import { createHistoryCsv } from '@/services/csvService';
+import { cancelReminder, scheduleDailyReminder } from '@/services/notifications';
 import { usePeakTheme } from '@/theme/ThemeProvider';
 
 function SettingAction({
@@ -52,6 +54,25 @@ function SettingAction({
   );
 }
 
+type ReminderKind = 'supplements' | 'water' | 'workout';
+type ReminderConfig = { enabled: boolean; hour: number; minute: number };
+
+const REMINDER_DETAILS: Record<ReminderKind, { title: string; body: string; icon: React.ComponentProps<typeof Ionicons>['name']; label: string }> = {
+  supplements: { label: 'Supplement reminder', icon: 'medical-outline', title: 'PeakSet supplement check', body: 'Take a moment to complete today’s stack.' },
+  water: { label: 'Hydration reminder', icon: 'water-outline', title: 'PeakSet hydration check', body: 'A glass of water keeps the day moving.' },
+  workout: { label: 'Workout reminder', icon: 'barbell-outline', title: 'PeakSet workout check', body: 'Your training window is open.' },
+};
+
+const DEFAULT_REMINDERS: Record<ReminderKind, ReminderConfig> = {
+  supplements: { enabled: false, hour: 9, minute: 0 },
+  water: { enabled: false, hour: 14, minute: 0 },
+  workout: { enabled: false, hour: 18, minute: 0 },
+};
+
+function formatReminderTime({ hour, minute }: ReminderConfig): string {
+  return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(2026, 0, 1, hour, minute));
+}
+
 export default function SettingsScreen() {
   const {
     exercises,
@@ -69,6 +90,47 @@ export default function SettingsScreen() {
   } = useAppData();
   const { colors } = usePeakTheme();
   const [working, setWorking] = useState(false);
+  const [reminderWorking, setReminderWorking] = useState(false);
+  const [reminders, setReminders] = useState<Record<ReminderKind, ReminderConfig>>(DEFAULT_REMINDERS);
+  const [expandedReminder, setExpandedReminder] = useState<ReminderKind | null>(null);
+
+  useEffect(() => {
+    if (!database) return;
+    void Promise.all((Object.keys(DEFAULT_REMINDERS) as ReminderKind[]).map(async (kind) => {
+      const saved = await getPreference(database, `reminder.${kind}.settings`);
+      if (!saved) return [kind, DEFAULT_REMINDERS[kind]] as const;
+      try { return [kind, { ...DEFAULT_REMINDERS[kind], ...JSON.parse(saved) } as ReminderConfig] as const; } catch { return [kind, DEFAULT_REMINDERS[kind]] as const; }
+    })).then((entries) => setReminders(Object.fromEntries(entries) as Record<ReminderKind, ReminderConfig>));
+  }, [database]);
+
+  const saveReminder = async (kind: ReminderKind, next: ReminderConfig) => {
+    if (!database) return;
+    setReminderWorking(true);
+    try {
+      const existingId = await getPreference(database, `reminder.${kind}.notificationId`);
+      await cancelReminder(existingId);
+      const details = REMINDER_DETAILS[kind];
+      const identifier = next.enabled ? await scheduleDailyReminder(next.hour, next.minute, details.title, details.body) : null;
+      if (next.enabled && !identifier) {
+        Alert.alert('Notifications unavailable', 'Enable notifications in system settings, then turn this reminder on again.');
+        return;
+      }
+      await Promise.all([
+        setPreference(database, `reminder.${kind}.settings`, JSON.stringify(next)),
+        setPreference(database, `reminder.${kind}.notificationId`, identifier ?? ''),
+      ]);
+      setReminders((current) => ({ ...current, [kind]: next }));
+    } finally { setReminderWorking(false); }
+  };
+
+  const adjustReminder = (kind: ReminderKind, field: 'hour' | 'minute', delta: number) => {
+    const current = reminders[kind];
+    const minutesFromStart = (current.hour * 60 + current.minute + delta + 1440) % 1440;
+    const next = field === 'hour'
+      ? { ...current, hour: Math.floor(minutesFromStart / 60), minute: current.minute }
+      : { ...current, hour: Math.floor(minutesFromStart / 60), minute: minutesFromStart % 60 };
+    void saveReminder(kind, next);
+  };
 
   const shareFile = async (fileName: string, content: string, mimeType: string) => {
     if (!(await Sharing.isAvailableAsync())) {
@@ -196,6 +258,30 @@ export default function SettingsScreen() {
         </View>
       </GlassCard>
 
+      <View style={styles.dataHeader}>
+        <View><AppText variant="label" color={colors.textMuted} style={styles.sectionLabelNoMargin}>LOCAL REMINDERS</AppText><AppText variant="caption" color={colors.textFaint}>Optional scheduled notifications</AppText></View>
+      </View>
+      <GlassCard style={styles.dataCard}>
+        {(Object.keys(REMINDER_DETAILS) as ReminderKind[]).map((kind, index) => {
+          const details = REMINDER_DETAILS[kind];
+          const reminder = reminders[kind];
+          const expanded = expandedReminder === kind;
+          return <React.Fragment key={kind}>
+            {index ? <View style={[styles.divider, { backgroundColor: colors.border }]} /> : null}
+            <Pressable accessibilityRole="button" accessibilityLabel={`Configure ${details.label}`} disabled={reminderWorking} onPress={() => setExpandedReminder(expanded ? null : kind)} style={({ pressed }) => [styles.action, pressed && styles.pressed, reminderWorking && styles.disabled]}>
+              <View style={[styles.actionIcon, { backgroundColor: `${colors.secondary}14` }]}><Ionicons name={details.icon} color={colors.secondary} size={21} /></View>
+              <View style={styles.actionCopy}><AppText variant="heading">{details.label}</AppText><AppText variant="caption" color={colors.textMuted}>{reminder.enabled ? `Daily at ${formatReminderTime(reminder)}` : 'Off — choose a daily time'}</AppText></View>
+              <Ionicons name={expanded ? 'chevron-up' : 'chevron-forward'} color={colors.textFaint} size={18} />
+            </Pressable>
+            {expanded ? <View style={[styles.reminderEditor, { borderTopColor: colors.border }]}>
+              <View style={styles.reminderTop}><View><AppText variant="label" color={colors.textMuted}>DAILY TIME</AppText><AppText variant="metric">{formatReminderTime(reminder)}</AppText></View><Pressable accessibilityRole="switch" accessibilityState={{ checked: reminder.enabled }} onPress={() => void saveReminder(kind, { ...reminder, enabled: !reminder.enabled })} style={[styles.switch, { backgroundColor: reminder.enabled ? colors.primary : colors.border }]}><View style={[styles.switchThumb, { alignSelf: reminder.enabled ? 'flex-end' : 'flex-start', backgroundColor: reminder.enabled ? colors.primaryText : colors.textFaint }]} /></Pressable></View>
+              <View style={styles.timeControls}><Pressable accessibilityRole="button" accessibilityLabel={`Move ${details.label} one hour earlier`} onPress={() => adjustReminder(kind, 'hour', -60)} style={[styles.timeButton, { borderColor: colors.border }]}><Ionicons name="remove" color={colors.text} size={20} /><AppText variant="caption">1 HOUR</AppText></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`Move ${details.label} fifteen minutes earlier`} onPress={() => adjustReminder(kind, 'minute', -15)} style={[styles.timeButton, { borderColor: colors.border }]}><Ionicons name="remove" color={colors.text} size={20} /><AppText variant="caption">15 MIN</AppText></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`Move ${details.label} fifteen minutes later`} onPress={() => adjustReminder(kind, 'minute', 15)} style={[styles.timeButton, { borderColor: colors.border }]}><Ionicons name="add" color={colors.primary} size={20} /><AppText variant="caption">15 MIN</AppText></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`Move ${details.label} one hour later`} onPress={() => adjustReminder(kind, 'hour', 60)} style={[styles.timeButton, { borderColor: colors.border }]}><Ionicons name="add" color={colors.primary} size={20} /><AppText variant="caption">1 HOUR</AppText></Pressable></View>
+              <AppText variant="caption" color={colors.textFaint}>Turning this on asks for notification permission the first time. Changes are saved automatically.</AppText>
+            </View> : null}
+          </React.Fragment>;
+        })}
+      </GlassCard>
+
       <View style={styles.dangerWrap}>
         <SettingAction icon="trash-outline" title="Reset local data" body="Permanently clear history and custom exercises" danger disabled={working} onPress={askReset} />
       </View>
@@ -222,6 +308,12 @@ const styles = StyleSheet.create({
   actionIcon: { width: 43, height: 43, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   actionCopy: { flex: 1, marginLeft: 12, gap: 2 },
   divider: { height: 1, marginLeft: 55 },
+  reminderEditor: { marginLeft: 55, paddingTop: 13, paddingBottom: 15, borderTopWidth: 1, gap: 12 },
+  reminderTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  switch: { width: 48, height: 29, borderRadius: 15, padding: 4 },
+  switchThumb: { width: 21, height: 21, borderRadius: 11 },
+  timeControls: { flexDirection: 'row', gap: 6 },
+  timeButton: { flex: 1, minHeight: 52, borderWidth: 1, borderRadius: 11, alignItems: 'center', justifyContent: 'center', gap: 2 },
   pressed: { opacity: 0.62 },
   disabled: { opacity: 0.45 },
   privacyCard: { marginTop: 14, flexDirection: 'row', gap: 14, alignItems: 'flex-start' },

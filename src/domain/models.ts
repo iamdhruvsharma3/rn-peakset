@@ -51,6 +51,9 @@ export interface CalorieEntry {
   name: string;
   calories: number;
   proteinG: number;
+  carbsG: number;
+  fatsG: number;
+  isShortcut: boolean;
   createdAt: string;
 }
 
@@ -79,4 +82,77 @@ export interface SupplementLog {
 export interface DailyTargets {
   calories: number;
   waterMl: number;
+}
+
+export interface MacroTargets extends DailyTargets {
+  proteinG: number;
+  carbsG: number;
+  fatsG: number;
+  deload: boolean;
+}
+
+export interface WorkoutTemplate {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  isBuiltIn: boolean;
+  createdAt: string;
+}
+
+export interface WorkoutTemplateExercise {
+  templateId: string;
+  exerciseId: string;
+  exerciseName: string;
+  muscleGroup: MuscleGroup;
+  position: number;
+}
+
+export type WorkoutSetKind = 'Warm-up' | 'Working' | 'Back-off';
+
+export interface WorkoutSet {
+  id: string;
+  sessionId: string;
+  exerciseId: string;
+  exerciseName: string;
+  muscleGroup: MuscleGroup;
+  setNumber: number;
+  kind: WorkoutSetKind;
+  weightKg: number;
+  reps: number;
+  createdAt: string;
+}
+
+export interface WorkoutSession {
+  id: string;
+  performedOn: string;
+  templateId: string | null;
+  name: string;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface BodyMeasurement {
+  id: string;
+  measuredOn: string;
+  bodyWeightKg: number | null;
+  waistCm: number | null;
+  chestCm: number | null;
+  armCm: number | null;
+  thighCm: number | null;
+  createdAt: string;
+}
+
+export interface ProgressPhoto {
+  id: string;
+  measuredOn: string;
+  uri: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface WeeklyMuscleVolume {
+  muscleGroup: MuscleGroup;
+  sets: number;
+  volumeKg: number;
 }
