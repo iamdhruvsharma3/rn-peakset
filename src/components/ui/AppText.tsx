@@ -33,7 +33,6 @@ export function AppText({
         {
           color: color ?? colors.text,
           fontFamily: strong ? font.bold : variant === 'heading' ? font.semibold : font.regular,
-          fontVariant: strong || variant === 'label' ? ['tabular-nums'] : undefined,
         },
         style,
       ]}

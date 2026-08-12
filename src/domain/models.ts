@@ -151,6 +151,51 @@ export interface ProgressPhoto {
   createdAt: string;
 }
 
+export type RecommendationGoal = 'fat_loss' | 'maintenance' | 'muscle_gain' | 'weight_gain' | 'clinician_guided';
+export type RecommendationPace = 'conservative' | 'standard';
+export type ActivityLevel = 'low' | 'light' | 'moderate' | 'high';
+export type EnergyEstimateSex = 'female' | 'male' | 'not_specified';
+
+export interface RecommendationProfile {
+  id: 'default';
+  ageYears: number;
+  heightCm: number;
+  sexForEnergyEstimate: EnergyEstimateSex;
+  activityLevel: ActivityLevel;
+  trainingDaysPerWeek: number;
+  dietStyle: string;
+  needsClinicalReview: boolean;
+  clinicianGuided: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecommendationPlan {
+  id: string;
+  goal: RecommendationGoal;
+  pace: RecommendationPace;
+  source: 'calculated' | 'clinician_guided';
+  bmrKcal: number | null;
+  maintenanceKcal: number | null;
+  calorieTarget: number;
+  proteinTargetG: number;
+  carbsTargetG: number;
+  fatsTargetG: number;
+  waterTargetMl: number;
+  createdAt: string;
+  isActive: boolean;
+}
+
+export interface RecommendationCheckIn {
+  id: string;
+  checkedOn: string;
+  weightTrendKg: number | null;
+  proposedAdjustmentKcal: number;
+  decision: 'pending' | 'accepted' | 'kept';
+  rationale: string;
+  createdAt: string;
+}
+
 export interface WeeklyMuscleVolume {
   muscleGroup: MuscleGroup;
   sets: number;

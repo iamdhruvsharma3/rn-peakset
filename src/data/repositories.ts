@@ -7,6 +7,9 @@ import type {
   Exercise,
   MuscleGroup,
   PerformancePoint,
+  RecommendationCheckIn,
+  RecommendationPlan,
+  RecommendationProfile,
   Supplement,
   SupplementLog,
   WorkoutSession,
@@ -105,6 +108,18 @@ interface BodyMeasurementRow {
 
 interface ProgressPhotoRow { id: string; measured_on: string; uri: string; note: string; created_at: string; }
 
+interface RecommendationProfileRow {
+  id: 'default'; age_years: number; height_cm: number; sex_for_energy_estimate: RecommendationProfile['sexForEnergyEstimate']; activity_level: RecommendationProfile['activityLevel']; training_days_per_week: number; diet_style: string; needs_clinical_review: number; clinician_guided: number; created_at: string; updated_at: string;
+}
+
+interface RecommendationPlanRow {
+  id: string; goal: RecommendationPlan['goal']; pace: RecommendationPlan['pace']; source: RecommendationPlan['source']; bmr_kcal: number | null; maintenance_kcal: number | null; calorie_target: number; protein_target_g: number; carbs_target_g: number; fats_target_g: number; water_target_ml: number; is_active: number; created_at: string;
+}
+
+interface RecommendationCheckInRow {
+  id: string; checked_on: string; weight_trend_kg: number | null; proposed_adjustment_kcal: number; decision: RecommendationCheckIn['decision']; rationale: string; created_at: string;
+}
+
 interface WaterEntryRow {
   id: string;
   logged_on: string;
@@ -185,6 +200,18 @@ function mapWorkoutSetRow(row: WorkoutSetRow): WorkoutSet {
 
 function mapBodyMeasurementRow(row: BodyMeasurementRow): BodyMeasurement {
   return { id: row.id, measuredOn: row.measured_on, bodyWeightKg: row.body_weight_kg, waistCm: row.waist_cm, chestCm: row.chest_cm, armCm: row.arm_cm, thighCm: row.thigh_cm, createdAt: row.created_at };
+}
+
+function mapRecommendationProfileRow(row: RecommendationProfileRow): RecommendationProfile {
+  return { id: row.id, ageYears: row.age_years, heightCm: row.height_cm, sexForEnergyEstimate: row.sex_for_energy_estimate, activityLevel: row.activity_level, trainingDaysPerWeek: row.training_days_per_week, dietStyle: row.diet_style, needsClinicalReview: row.needs_clinical_review === 1, clinicianGuided: row.clinician_guided === 1, createdAt: row.created_at, updatedAt: row.updated_at };
+}
+
+function mapRecommendationPlanRow(row: RecommendationPlanRow): RecommendationPlan {
+  return { id: row.id, goal: row.goal, pace: row.pace, source: row.source, bmrKcal: row.bmr_kcal, maintenanceKcal: row.maintenance_kcal, calorieTarget: row.calorie_target, proteinTargetG: row.protein_target_g, carbsTargetG: row.carbs_target_g, fatsTargetG: row.fats_target_g, waterTargetMl: row.water_target_ml, isActive: row.is_active === 1, createdAt: row.created_at };
+}
+
+function mapRecommendationCheckInRow(row: RecommendationCheckInRow): RecommendationCheckIn {
+  return { id: row.id, checkedOn: row.checked_on, weightTrendKg: row.weight_trend_kg, proposedAdjustmentKcal: row.proposed_adjustment_kcal, decision: row.decision, rationale: row.rationale, createdAt: row.created_at };
 }
 
 export function mapWaterEntryRow(row: WaterEntryRow): WaterEntry {
@@ -599,6 +626,53 @@ export async function addProgressPhoto(db: SQLiteDatabase, input: { measuredOn: 
 
 export async function deleteProgressPhoto(db: SQLiteDatabase, id: string): Promise<void> {
   await db.runAsync('DELETE FROM progress_photos WHERE id = ?', id);
+}
+
+export async function getRecommendationProfile(db: SQLiteDatabase): Promise<RecommendationProfile | null> {
+  const row = await db.getFirstAsync<RecommendationProfileRow>('SELECT id, age_years, height_cm, sex_for_energy_estimate, activity_level, training_days_per_week, diet_style, needs_clinical_review, clinician_guided, created_at, updated_at FROM recommendation_profile WHERE id = ?', 'default');
+  return row ? mapRecommendationProfileRow(row) : null;
+}
+
+export async function upsertRecommendationProfile(db: SQLiteDatabase, input: Omit<RecommendationProfile, 'id' | 'createdAt' | 'updatedAt'>): Promise<void> {
+  const now = new Date().toISOString();
+  await db.runAsync(
+    `INSERT INTO recommendation_profile (id, age_years, height_cm, sex_for_energy_estimate, activity_level, training_days_per_week, diet_style, needs_clinical_review, clinician_guided, created_at, updated_at)
+     VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET age_years = excluded.age_years, height_cm = excluded.height_cm, sex_for_energy_estimate = excluded.sex_for_energy_estimate, activity_level = excluded.activity_level, training_days_per_week = excluded.training_days_per_week, diet_style = excluded.diet_style, needs_clinical_review = excluded.needs_clinical_review, clinician_guided = excluded.clinician_guided, updated_at = excluded.updated_at`,
+    input.ageYears, input.heightCm, input.sexForEnergyEstimate, input.activityLevel, input.trainingDaysPerWeek, input.dietStyle.trim(), input.needsClinicalReview ? 1 : 0, input.clinicianGuided ? 1 : 0, now, now,
+  );
+}
+
+export async function getActiveRecommendationPlan(db: SQLiteDatabase): Promise<RecommendationPlan | null> {
+  const row = await db.getFirstAsync<RecommendationPlanRow>('SELECT id, goal, pace, source, bmr_kcal, maintenance_kcal, calorie_target, protein_target_g, carbs_target_g, fats_target_g, water_target_ml, is_active, created_at FROM recommendation_plans WHERE is_active = 1 ORDER BY created_at DESC LIMIT 1');
+  return row ? mapRecommendationPlanRow(row) : null;
+}
+
+export async function saveRecommendationPlan(db: SQLiteDatabase, input: Omit<RecommendationPlan, 'id' | 'createdAt' | 'isActive'>): Promise<void> {
+  const now = new Date().toISOString();
+  await runDatabaseTransaction(db, async (txn) => {
+    await txn.runAsync('UPDATE recommendation_plans SET is_active = 0 WHERE is_active = 1');
+    await txn.runAsync(
+      `INSERT INTO recommendation_plans (id, goal, pace, source, bmr_kcal, maintenance_kcal, calorie_target, protein_target_g, carbs_target_g, fats_target_g, water_target_ml, is_active, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      createId('plan'), input.goal, input.pace, input.source, input.bmrKcal, input.maintenanceKcal, input.calorieTarget, input.proteinTargetG, input.carbsTargetG, input.fatsTargetG, input.waterTargetMl, now,
+    );
+  });
+}
+
+export async function listRecommendationCheckIns(db: SQLiteDatabase): Promise<RecommendationCheckIn[]> {
+  const rows = await db.getAllAsync<RecommendationCheckInRow>('SELECT id, checked_on, weight_trend_kg, proposed_adjustment_kcal, decision, rationale, created_at FROM recommendation_checkins ORDER BY checked_on DESC');
+  return rows.map(mapRecommendationCheckInRow);
+}
+
+export async function saveRecommendationCheckIn(db: SQLiteDatabase, input: Omit<RecommendationCheckIn, 'id' | 'createdAt'>): Promise<void> {
+  const now = new Date().toISOString();
+  await db.runAsync(
+    `INSERT INTO recommendation_checkins (id, checked_on, weight_trend_kg, proposed_adjustment_kcal, decision, rationale, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(checked_on) DO UPDATE SET weight_trend_kg = excluded.weight_trend_kg, proposed_adjustment_kcal = excluded.proposed_adjustment_kcal, decision = excluded.decision, rationale = excluded.rationale`,
+    createId('checkin'), input.checkedOn, input.weightTrendKg, input.proposedAdjustmentKcal, input.decision, input.rationale, now,
+  );
 }
 
 export async function listExercises(db: SQLiteDatabase): Promise<Exercise[]> {

@@ -42,6 +42,7 @@ function AppShell() {
           <Stack.Screen name="exercise/new" options={{ presentation: 'card', animation: 'slide_from_right' }} />
           <Stack.Screen name="workout/[id]" options={{ presentation: 'card', animation: 'slide_from_right' }} />
           <Stack.Screen name="insights" options={{ presentation: 'card', animation: 'slide_from_right' }} />
+          <Stack.Screen name="recommendations" options={{ presentation: 'card', animation: 'slide_from_right' }} />
           <Stack.Screen name="measurements" options={{ presentation: 'card', animation: 'slide_from_right' }} />
           <Stack.Screen name="exercise/[id]" options={{ presentation: 'card', animation: 'slide_from_right' }} />
         </Stack>

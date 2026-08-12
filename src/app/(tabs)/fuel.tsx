@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -222,6 +223,11 @@ export default function FuelScreen() {
         </Pressable>
       </View>
       <AppText color={colors.textMuted} style={styles.subtitle}>Calories, hydration, and your supplement routine—one clean daily signal.</AppText>
+      <Pressable accessibilityRole="button" accessibilityLabel="Open recommendations" onPress={() => router.push('/recommendations')} style={[styles.coachLink, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+        <Ionicons name="sparkles-outline" color={colors.primary} size={18} />
+        <View style={styles.coachCopy}><AppText variant="heading">Recommendations</AppText><AppText variant="caption" color={colors.textMuted}>Set targets from your goal and trend</AppText></View>
+        <Ionicons name="arrow-forward" color={colors.secondary} size={18} />
+      </Pressable>
 
       {editingTargets ? (
         <GlassCard style={styles.targetEditor}>
@@ -447,6 +453,8 @@ const styles = StyleSheet.create({
   eyebrow: { fontWeight: '700', letterSpacing: 1.8 },
   title: { marginTop: 8 },
   subtitle: { marginTop: 8, maxWidth: 350 },
+  coachLink: { marginTop: 18, minHeight: 66, borderWidth: 1, borderRadius: 17, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 11 },
+  coachCopy: { flex: 1, gap: 2 },
   targetButton: { width: 46, height: 46, borderRadius: 15, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   targetEditor: { marginTop: 20, gap: 14 },
   formTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

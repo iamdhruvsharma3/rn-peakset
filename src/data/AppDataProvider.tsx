@@ -13,6 +13,9 @@ import type {
   CalorieEntry,
   DailyPerformance,
   MacroTargets,
+  RecommendationCheckIn,
+  RecommendationPlan,
+  RecommendationProfile,
   Exercise,
   MuscleGroup,
   Supplement,
@@ -45,6 +48,8 @@ import {
   deleteWorkoutSet,
   deleteWorkoutTemplate,
   getPreference,
+  getActiveRecommendationPlan,
+  getRecommendationProfile,
   listCalorieEntriesForDate,
   listAllCalorieEntries,
   listAllExercisesIncludingArchived,
@@ -57,6 +62,7 @@ import {
   listFoodShortcuts,
   listPerformancesForDate,
   listProgressPhotos,
+  listRecommendationCheckIns,
   listSupplementLogsForDate,
   listSupplements,
   listTemplateExercises,
@@ -66,11 +72,14 @@ import {
   listWorkoutTemplates,
   resetUserData,
   setPreference,
+  saveRecommendationCheckIn,
+  saveRecommendationPlan,
   toggleSupplementForDate,
   toggleCalorieShortcut,
   toggleExerciseFavorite,
   upsertPerformance,
   upsertBodyMeasurement,
+  upsertRecommendationProfile,
   startWorkoutSession,
 } from './repositories';
 import { selectExerciseHistory, selectRecentExerciseIds } from './selectors';
@@ -93,6 +102,9 @@ interface AppDataContextValue {
   workoutSessions: WorkoutSession[];
   workoutSets: WorkoutSet[];
   bodyMeasurements: BodyMeasurement[];
+  recommendationProfile: RecommendationProfile | null;
+  recommendationPlan: RecommendationPlan | null;
+  recommendationCheckIns: RecommendationCheckIn[];
   progressPhotos: { id: string; measuredOn: string; uri: string; note: string; createdAt: string }[];
   recentExerciseIds: string[];
   unit: WeightUnit;
@@ -115,6 +127,9 @@ interface AppDataContextValue {
   toggleSupplement: (supplementId: string) => Promise<void>;
   archiveCustomSupplement: (supplementId: string) => Promise<void>;
   setDailyTargets: (targets: MacroTargets) => Promise<void>;
+  saveRecommendationProfile: (input: Omit<RecommendationProfile, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
+  saveRecommendationPlan: (input: Omit<RecommendationPlan, 'id' | 'createdAt' | 'isActive'>) => Promise<void>;
+  saveRecommendationCheckIn: (input: Omit<RecommendationCheckIn, 'id' | 'createdAt'>) => Promise<void>;
   getTemplateExercises: (templateId: string) => Promise<WorkoutTemplateExercise[]>;
   createTemplate: (input: { name: string; description?: string; exerciseIds: string[]; color?: string }) => Promise<void>;
   deleteTemplate: (templateId: string) => Promise<void>;
@@ -161,6 +176,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [workoutSessions, setWorkoutSessions] = useState<WorkoutSession[]>([]);
   const [workoutSets, setWorkoutSets] = useState<WorkoutSet[]>([]);
   const [bodyMeasurements, setBodyMeasurements] = useState<BodyMeasurement[]>([]);
+  const [recommendationProfile, setRecommendationProfile] = useState<RecommendationProfile | null>(null);
+  const [recommendationPlan, setRecommendationPlan] = useState<RecommendationPlan | null>(null);
+  const [recommendationCheckIns, setRecommendationCheckIns] = useState<RecommendationCheckIn[]>([]);
   const [progressPhotos, setProgressPhotos] = useState<{ id: string; measuredOn: string; uri: string; note: string; createdAt: string }[]>([]);
   const [unit, setUnitState] = useState<WeightUnit>('kg');
   const [themePreference, setThemeState] = useState<ThemePreference>('dark');
@@ -189,6 +207,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       nextSets,
       nextMeasurements,
       nextPhotos,
+      nextRecommendationProfile,
+      nextRecommendationPlan,
+      nextRecommendationCheckIns,
     ] = await Promise.all([
       listExercises(db),
       listPerformancesForDate(db, dateKey),
@@ -211,6 +232,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       listWorkoutSets(db),
       listBodyMeasurements(db),
       listProgressPhotos(db),
+      getRecommendationProfile(db),
+      getActiveRecommendationPlan(db),
+      listRecommendationCheckIns(db),
     ]);
     setExercises(nextExercises);
     setTodayPerformances(today);
@@ -238,6 +262,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     setWorkoutSets(nextSets);
     setBodyMeasurements(nextMeasurements);
     setProgressPhotos(nextPhotos);
+    setRecommendationProfile(nextRecommendationProfile);
+    setRecommendationPlan(nextRecommendationPlan);
+    setRecommendationCheckIns(nextRecommendationCheckIns);
     if (savedUnit === 'kg' || savedUnit === 'lb') setUnitState(savedUnit);
     if (savedTheme === 'dark' || savedTheme === 'light' || savedTheme === 'system') {
       setThemeState(savedTheme);
@@ -300,6 +327,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     workoutSessions,
     workoutSets,
     bodyMeasurements,
+    recommendationProfile,
+    recommendationPlan,
+    recommendationCheckIns,
     progressPhotos,
     recentExerciseIds: selectRecentExerciseIds(allPerformances),
     unit,
@@ -360,6 +390,18 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         setPreference(database, 'fatsTargetG', String(targets.fatsG)),
         setPreference(database, 'deloadMode', String(targets.deload)),
       ]);
+    },
+    saveRecommendationProfile: async (input) => {
+      if (!database) throw new Error('Local database is not ready');
+      await withRefresh(() => upsertRecommendationProfile(database, input));
+    },
+    saveRecommendationPlan: async (input) => {
+      if (!database) throw new Error('Local database is not ready');
+      await withRefresh(() => saveRecommendationPlan(database, input));
+    },
+    saveRecommendationCheckIn: async (input) => {
+      if (!database) throw new Error('Local database is not ready');
+      await withRefresh(() => saveRecommendationCheckIn(database, input));
     },
     getTemplateExercises: async (templateId) => {
       if (!database) return [];
@@ -470,6 +512,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     workoutSets,
     workoutTemplates,
     bodyMeasurements,
+    recommendationCheckIns,
+    recommendationPlan,
+    recommendationProfile,
     progressPhotos,
     waterEntries,
     withRefresh,

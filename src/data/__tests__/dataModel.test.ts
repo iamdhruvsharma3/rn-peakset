@@ -1,4 +1,4 @@
-import { MIGRATION_1, MIGRATION_3, MIGRATION_4 } from '../migrations';
+import { MIGRATION_1, MIGRATION_3, MIGRATION_4, MIGRATION_5 } from '../migrations';
 import { mapExerciseRow, mapPerformanceRow } from '../repositories';
 import { SEED_EXERCISES } from '../seedExercises';
 
@@ -36,6 +36,13 @@ describe('local data model', () => {
     expect(MIGRATION_4).toContain("kind IN ('Warm-up', 'Working', 'Back-off')");
     expect(MIGRATION_4).toContain('CREATE TABLE IF NOT EXISTS body_measurements');
     expect(MIGRATION_4).toContain('CREATE TABLE IF NOT EXISTS progress_photos');
+  });
+
+  it('persists the recommendation profile, versioned plans, and check-ins locally', () => {
+    expect(MIGRATION_5).toContain('CREATE TABLE IF NOT EXISTS recommendation_profile');
+    expect(MIGRATION_5).toContain('CREATE TABLE IF NOT EXISTS recommendation_plans');
+    expect(MIGRATION_5).toContain('CREATE TABLE IF NOT EXISTS recommendation_checkins');
+    expect(MIGRATION_5).toContain("goal IN ('fat_loss', 'maintenance', 'muscle_gain', 'weight_gain', 'clinician_guided')");
   });
 
   it('maps SQLite flags and snake-case columns to domain models', () => {
