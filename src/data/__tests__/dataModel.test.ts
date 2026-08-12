@@ -1,4 +1,4 @@
-import { MIGRATION_1 } from '../migrations';
+import { MIGRATION_1, MIGRATION_3 } from '../migrations';
 import { mapExerciseRow, mapPerformanceRow } from '../repositories';
 import { SEED_EXERCISES } from '../seedExercises';
 
@@ -20,6 +20,13 @@ describe('local data model', () => {
     expect(MIGRATION_1).toContain('UNIQUE(exercise_id, performed_on)');
     expect(MIGRATION_1).toContain('PRAGMA journal_mode = WAL');
     expect(MIGRATION_1).toContain('PRAGMA foreign_keys = ON');
+  });
+
+  it('persists daily fuel, water, and supplement tracking', () => {
+    expect(MIGRATION_3).toContain('CREATE TABLE IF NOT EXISTS calorie_entries');
+    expect(MIGRATION_3).toContain('CREATE TABLE IF NOT EXISTS water_entries');
+    expect(MIGRATION_3).toContain('CREATE TABLE IF NOT EXISTS supplements');
+    expect(MIGRATION_3).toContain('PRIMARY KEY(supplement_id, logged_on)');
   });
 
   it('maps SQLite flags and snake-case columns to domain models', () => {

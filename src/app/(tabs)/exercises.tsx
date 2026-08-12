@@ -7,11 +7,60 @@ import { AppText } from '@/components/ui/AppText';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Screen } from '@/components/ui/Screen';
 import { useAppData } from '@/data/AppDataProvider';
-import { searchExercises } from '@/data/selectors';
-import type { MuscleGroup } from '@/domain/models';
+import { groupExercisesByMuscle, searchExercises } from '@/data/selectors';
+import type { Exercise, MuscleGroup } from '@/domain/models';
 import { usePeakTheme } from '@/theme/ThemeProvider';
 
-const GROUPS: ('All' | MuscleGroup)[] = ['All', 'Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core', 'Full Body'];
+const GROUPS: ('All' | MuscleGroup)[] = ['All', 'Chest', 'Back', 'Biceps', 'Triceps', 'Shoulders', 'Legs', 'Core', 'Full Body'];
+
+function ExerciseRow({
+  exercise,
+  loggedCount,
+  onToggleFavorite,
+  onArchive,
+}: {
+  exercise: Exercise;
+  loggedCount: number;
+  onToggleFavorite: (exerciseId: string) => void;
+  onArchive: (exerciseId: string, name: string) => void;
+}) {
+  const { colors } = usePeakTheme();
+  return (
+    <GlassCard style={styles.item}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Log ${exercise.name}`}
+        onPress={() => router.push({ pathname: '/log', params: { exerciseId: exercise.id } })}
+        style={({ pressed }) => [styles.itemMain, pressed && styles.pressed]}
+      >
+        <View style={[styles.icon, { backgroundColor: `${colors.secondary}14` }]}>
+          <Ionicons name="barbell" color={colors.secondary} size={21} />
+        </View>
+        <View style={styles.itemCopy}>
+          <View style={styles.nameRow}>
+            <AppText variant="heading" numberOfLines={1} style={styles.exerciseName}>{exercise.name}</AppText>
+            {exercise.isCustom ? <View style={[styles.customTag, { borderColor: colors.borderStrong }]}><AppText variant="caption" color={colors.textMuted}>CUSTOM</AppText></View> : null}
+          </View>
+          <AppText variant="caption" color={colors.textMuted}>{exercise.muscleGroup} · {loggedCount} logged</AppText>
+        </View>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={exercise.isFavorite ? `Remove ${exercise.name} from favorites` : `Add ${exercise.name} to favorites`}
+        hitSlop={7}
+        onPress={() => onToggleFavorite(exercise.id)}
+        style={styles.smallAction}
+      >
+        <Ionicons name={exercise.isFavorite ? 'star' : 'star-outline'} color={exercise.isFavorite ? colors.primary : colors.textFaint} size={20} />
+      </Pressable>
+      {exercise.isCustom ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Archive ${exercise.name}`} hitSlop={7} onPress={() => onArchive(exercise.id, exercise.name)} style={styles.smallAction}>
+          <Ionicons name="archive-outline" color={colors.textFaint} size={19} />
+        </Pressable>
+      ) : null}
+    </GlassCard>
+  );
+}
 
 export default function ExercisesScreen() {
   const { exercises, allPerformances, toggleFavorite, archiveCustomExercise } = useAppData();
@@ -19,6 +68,8 @@ export default function ExercisesScreen() {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<(typeof GROUPS)[number]>('All');
   const filtered = useMemo(() => searchExercises(exercises, query).filter((item) => group === 'All' || item.muscleGroup === group), [exercises, group, query]);
+  const grouped = useMemo(() => groupExercisesByMuscle(filtered), [filtered]);
+  const isGroupedView = group === 'All';
   const performanceCounts = useMemo(() => {
     const counts = new Map<string, number>();
     allPerformances.forEach((item) => counts.set(item.exerciseId, (counts.get(item.exerciseId) ?? 0) + 1));
@@ -84,43 +135,40 @@ export default function ExercisesScreen() {
         <AppText variant="caption" color={colors.textMuted}>{filtered.length} MOVEMENTS</AppText>
       </View>
 
-      <View style={styles.list}>
-        {filtered.map((exercise) => (
-          <GlassCard key={exercise.id} style={styles.item}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Log ${exercise.name}`}
-              onPress={() => router.push({ pathname: '/log', params: { exerciseId: exercise.id } })}
-              style={({ pressed }) => [styles.itemMain, pressed && styles.pressed]}
-            >
-              <View style={[styles.icon, { backgroundColor: `${colors.secondary}14` }]}>
-                <Ionicons name="barbell" color={colors.secondary} size={21} />
+      {isGroupedView ? (
+        <View style={styles.groups}>
+          {grouped.map((section) => (
+            <View key={section.muscleGroup}>
+              <AppText variant="label" color={colors.textMuted} style={styles.sectionHeading}>
+                {section.muscleGroup.toUpperCase()}
+              </AppText>
+              <View style={styles.list}>
+                {section.exercises.map((exercise) => (
+                  <ExerciseRow
+                    key={exercise.id}
+                    exercise={exercise}
+                    loggedCount={performanceCounts.get(exercise.id) ?? 0}
+                    onToggleFavorite={(exerciseId) => void toggleFavorite(exerciseId)}
+                    onArchive={askArchive}
+                  />
+                ))}
               </View>
-              <View style={styles.itemCopy}>
-                <View style={styles.nameRow}>
-                  <AppText variant="heading" numberOfLines={1} style={styles.exerciseName}>{exercise.name}</AppText>
-                  {exercise.isCustom ? <View style={[styles.customTag, { borderColor: colors.borderStrong }]}><AppText variant="caption" color={colors.textMuted}>CUSTOM</AppText></View> : null}
-                </View>
-                <AppText variant="caption" color={colors.textMuted}>{exercise.muscleGroup} · {performanceCounts.get(exercise.id) ?? 0} logged</AppText>
-              </View>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={exercise.isFavorite ? `Remove ${exercise.name} from favorites` : `Add ${exercise.name} to favorites`}
-              hitSlop={7}
-              onPress={() => void toggleFavorite(exercise.id)}
-              style={styles.smallAction}
-            >
-              <Ionicons name={exercise.isFavorite ? 'star' : 'star-outline'} color={exercise.isFavorite ? colors.primary : colors.textFaint} size={20} />
-            </Pressable>
-            {exercise.isCustom ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={`Archive ${exercise.name}`} hitSlop={7} onPress={() => askArchive(exercise.id, exercise.name)} style={styles.smallAction}>
-                <Ionicons name="archive-outline" color={colors.textFaint} size={19} />
-              </Pressable>
-            ) : null}
-          </GlassCard>
-        ))}
-      </View>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View style={styles.list}>
+          {filtered.map((exercise) => (
+            <ExerciseRow
+              key={exercise.id}
+              exercise={exercise}
+              loggedCount={performanceCounts.get(exercise.id) ?? 0}
+              onToggleFavorite={(exerciseId) => void toggleFavorite(exerciseId)}
+              onArchive={askArchive}
+            />
+          ))}
+        </View>
+      )}
     </Screen>
   );
 }
@@ -139,6 +187,8 @@ const styles = StyleSheet.create({
   filter: { minHeight: 40, borderWidth: 1, borderRadius: 13, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   filterText: { fontWeight: '700' },
   resultHeader: { marginTop: 12, marginBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  groups: { gap: 22 },
+  sectionHeading: { marginBottom: 10, fontWeight: '700', letterSpacing: 1.3 },
   list: { gap: 9 },
   item: { padding: 12, borderRadius: 18, flexDirection: 'row', alignItems: 'center' },
   itemMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },

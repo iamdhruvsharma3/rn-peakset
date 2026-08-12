@@ -1,6 +1,13 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import type { DailyPerformance, Exercise } from '@/domain/models';
+import type {
+  CalorieEntry,
+  DailyPerformance,
+  Exercise,
+  Supplement,
+  SupplementLog,
+  WaterEntry,
+} from '@/domain/models';
 import { backupSchema } from '@/domain/validation';
 import { runDatabaseTransaction } from '@/data/transactions';
 
@@ -15,22 +22,46 @@ export interface BackupPerformance {
   updatedAt: string;
 }
 
-export interface BackupDocument {
-  version: 1;
+interface BackupDocumentBase {
   exportedAt: string;
   exercises: Exercise[];
   performances: BackupPerformance[];
   preferences: Record<string, string>;
 }
 
+export interface LegacyBackupDocument extends BackupDocumentBase {
+  version: 1;
+}
+
+export interface FuelBackupData {
+  calorieEntries: CalorieEntry[];
+  waterEntries: WaterEntry[];
+  supplements: Supplement[];
+  supplementLogs: SupplementLog[];
+}
+
+export interface BackupDocumentV2 extends BackupDocumentBase, FuelBackupData {
+  version: 2;
+}
+
+export type BackupDocument = LegacyBackupDocument | BackupDocumentV2;
+
+const EMPTY_FUEL_BACKUP: FuelBackupData = {
+  calorieEntries: [],
+  waterEntries: [],
+  supplements: [],
+  supplementLogs: [],
+};
+
 export function createBackupDocument(
   exercises: Exercise[],
   performances: DailyPerformance[],
   preferences: Record<string, string>,
   exportedAt: string = new Date().toISOString(),
-): BackupDocument {
+  fuel: FuelBackupData = EMPTY_FUEL_BACKUP,
+): BackupDocumentV2 {
   return {
-    version: 1,
+    version: 2,
     exportedAt,
     exercises: exercises.map((item) => ({ ...item })),
     performances: performances.map((item) => ({
@@ -44,6 +75,10 @@ export function createBackupDocument(
       updatedAt: item.updatedAt,
     })),
     preferences: { ...preferences },
+    calorieEntries: fuel.calorieEntries.map((item) => ({ ...item })),
+    waterEntries: fuel.waterEntries.map((item) => ({ ...item })),
+    supplements: fuel.supplements.map((item) => ({ ...item })),
+    supplementLogs: fuel.supplementLogs.map((item) => ({ ...item })),
   };
 }
 
@@ -63,6 +98,11 @@ export async function restoreBackupDocument(
   document: BackupDocument,
 ): Promise<void> {
   await runDatabaseTransaction(db, async (txn) => {
+    await txn.runAsync('DELETE FROM supplement_logs');
+    await txn.runAsync('DELETE FROM calorie_entries');
+    await txn.runAsync('DELETE FROM water_entries');
+    await txn.runAsync('DELETE FROM supplements WHERE is_custom = 1');
+    await txn.runAsync('UPDATE supplements SET is_archived = 0');
     await txn.runAsync('DELETE FROM daily_performances');
     await txn.runAsync('DELETE FROM exercises WHERE is_custom = 1');
     await txn.runAsync('UPDATE exercises SET is_favorite = 0, is_archived = 0');
@@ -110,6 +150,58 @@ export async function restoreBackupDocument(
 
     for (const [key, value] of Object.entries(document.preferences)) {
       await txn.runAsync('INSERT INTO preferences(key, value) VALUES (?, ?)', key, value);
+    }
+
+    if (document.version === 2) {
+      for (const item of document.calorieEntries) {
+        await txn.runAsync(
+          `INSERT INTO calorie_entries (id, logged_on, name, calories, protein_g, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          item.id,
+          item.loggedOn,
+          item.name,
+          item.calories,
+          item.proteinG,
+          item.createdAt,
+        );
+      }
+
+      for (const item of document.waterEntries) {
+        await txn.runAsync(
+          'INSERT INTO water_entries (id, logged_on, amount_ml, created_at) VALUES (?, ?, ?, ?)',
+          item.id,
+          item.loggedOn,
+          item.amountMl,
+          item.createdAt,
+        );
+      }
+
+      for (const item of document.supplements) {
+        await txn.runAsync(
+          `INSERT INTO supplements (id, name, dosage, is_custom, is_archived, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             dosage = excluded.dosage,
+             is_custom = excluded.is_custom,
+             is_archived = excluded.is_archived`,
+          item.id,
+          item.name,
+          item.dosage,
+          item.isCustom ? 1 : 0,
+          item.isArchived ? 1 : 0,
+          item.createdAt,
+        );
+      }
+
+      for (const item of document.supplementLogs) {
+        await txn.runAsync(
+          'INSERT INTO supplement_logs (supplement_id, logged_on, taken_at) VALUES (?, ?, ?)',
+          item.supplementId,
+          item.loggedOn,
+          item.takenAt,
+        );
+      }
     }
   });
 }

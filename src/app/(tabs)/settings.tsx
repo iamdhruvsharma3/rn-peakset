@@ -56,6 +56,7 @@ export default function SettingsScreen() {
   const {
     exercises,
     allPerformances,
+    dailyTargets,
     unit,
     setUnit,
     themePreference,
@@ -63,6 +64,8 @@ export default function SettingsScreen() {
     database,
     refresh,
     resetAllData,
+    getExercisesForBackup,
+    getFuelForBackup,
   } = useAppData();
   const { colors } = usePeakTheme();
   const [working, setWorking] = useState(false);
@@ -81,10 +84,14 @@ export default function SettingsScreen() {
   const exportBackup = async () => {
     setWorking(true);
     try {
-      const document = createBackupDocument(exercises, allPerformances, {
+      const backupExercises = await getExercisesForBackup();
+      const fuelBackup = await getFuelForBackup();
+      const document = createBackupDocument(backupExercises, allPerformances, {
         weightUnit: unit,
         theme: themePreference,
-      });
+        calorieTarget: String(dailyTargets.calories),
+        waterTargetMl: String(dailyTargets.waterMl),
+      }, undefined, fuelBackup);
       await shareFile(`peakset-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(document, null, 2), 'application/json');
     } catch {
       Alert.alert('Backup failed', 'PeakSet could not create the backup file.');

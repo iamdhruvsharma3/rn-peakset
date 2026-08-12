@@ -10,6 +10,7 @@ import { MetricPill } from '@/components/ui/MetricPill';
 import { Screen } from '@/components/ui/Screen';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useAppData } from '@/data/AppDataProvider';
+import { groupExercisesByMuscle } from '@/data/selectors';
 import { calculateE1RM, findPersonalRecords } from '@/domain/strength';
 import { convertForDisplay, formatWeight } from '@/domain/units';
 import { formatFriendlyDate } from '@/domain/dates';
@@ -26,6 +27,10 @@ export default function ProgressScreen() {
     return exercises.filter((item) => ids.has(item.id)).sort((a, b) =>
       (recentIndex.get(a.id) ?? 999) - (recentIndex.get(b.id) ?? 999));
   }, [allPerformances, exercises, recentExerciseIds]);
+  const groupedExercisesWithHistory = useMemo(
+    () => groupExercisesByMuscle(exercisesWithHistory),
+    [exercisesWithHistory],
+  );
   const [selectedId, setSelectedId] = useState<string | null>(exercisesWithHistory[0]?.id ?? null);
   const [metric, setMetric] = useState<ProgressMetric>('e1rm');
   const [range, setRange] = useState<ProgressRange>('3M');
@@ -57,25 +62,32 @@ export default function ProgressScreen() {
       ) : (
         <>
           <AppText variant="label" color={colors.textMuted} style={styles.sectionLabel}>SELECT EXERCISE</AppText>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.exerciseChips}>
-            {exercisesWithHistory.map((exercise) => {
-              const active = exercise.id === selected?.id;
-              return (
-                <Pressable
-                  key={exercise.id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setSelectedId(exercise.id)}
-                  style={[
-                    styles.exerciseChip,
-                    { backgroundColor: active ? colors.primary : colors.surface, borderColor: active ? colors.primary : colors.border },
-                  ]}
-                >
-                  <AppText color={active ? colors.primaryText : colors.text} style={styles.exerciseChipText}>{exercise.name}</AppText>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          <View style={styles.exerciseGroups}>
+            {groupedExercisesWithHistory.map((section) => (
+              <View key={section.muscleGroup}>
+                <AppText variant="caption" color={colors.secondary} style={styles.exerciseGroupLabel}>{section.muscleGroup.toUpperCase()}</AppText>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.exerciseChips}>
+                  {section.exercises.map((exercise) => {
+                    const active = exercise.id === selected?.id;
+                    return (
+                      <Pressable
+                        key={exercise.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => setSelectedId(exercise.id)}
+                        style={[
+                          styles.exerciseChip,
+                          { backgroundColor: active ? colors.primary : colors.surface, borderColor: active ? colors.primary : colors.border },
+                        ]}
+                      >
+                        <AppText color={active ? colors.primaryText : colors.text} style={styles.exerciseChipText}>{exercise.name}</AppText>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ))}
+          </View>
 
           <View style={styles.exerciseHeader}>
             <View style={styles.exerciseHeaderCopy}>
@@ -161,6 +173,8 @@ const styles = StyleSheet.create({
   emptyAction: { marginTop: 14, minHeight: 52, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   emptyActionText: { fontWeight: '700', letterSpacing: 1 },
   sectionLabel: { marginTop: 28, marginBottom: 10, fontWeight: '700', letterSpacing: 1.3 },
+  exerciseGroups: { gap: 12 },
+  exerciseGroupLabel: { marginBottom: 6, fontWeight: '700', letterSpacing: 1.1 },
   exerciseChips: { gap: 8, paddingRight: 20 },
   exerciseChip: { minHeight: 42, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   exerciseChipText: { fontWeight: '600' },

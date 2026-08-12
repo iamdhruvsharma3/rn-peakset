@@ -11,6 +11,7 @@ import { GradientButton } from '@/components/ui/GradientButton';
 import { MetricPill } from '@/components/ui/MetricPill';
 import { Screen } from '@/components/ui/Screen';
 import { useAppData } from '@/data/AppDataProvider';
+import { groupPerformancesByMuscle } from '@/data/selectors';
 import type { DailyPerformance } from '@/domain/models';
 import { comparePerformance, getRecordTypes } from '@/domain/strength';
 import { convertForDisplay, formatWeight } from '@/domain/units';
@@ -29,6 +30,7 @@ export default function TodayScreen() {
   const { colors } = usePeakTheme();
   const [deleted, setDeleted] = useState<DailyPerformance | null>(null);
   const summary = useMemo(() => buildTodaySummary(todayPerformances), [todayPerformances]);
+  const groupedToday = useMemo(() => groupPerformancesByMuscle(todayPerformances), [todayPerformances]);
   const friendlyDate = new Intl.DateTimeFormat(undefined, {
     weekday: 'long', month: 'long', day: 'numeric',
   }).format(new Date());
@@ -120,61 +122,70 @@ export default function TodayScreen() {
       {!todayPerformances.length ? (
         <EmptyState eyebrow="Zero friction" title="Your first top set starts here" body="Pick an exercise, adjust the previous values, and save. It takes seconds." />
       ) : (
-        <View style={styles.list}>
-          {todayPerformances.map((item) => {
-            const history = historyForExercise(item.exerciseId);
-            const priorHistory = history.filter((entry) => entry.id !== item.id);
-            const previous = priorHistory.at(-1) ?? null;
-            const records = getRecordTypes(item, priorHistory);
-            const editLabel = `Edit ${item.exerciseName}, ${formatWeight(convertForDisplay(item.weightKg, unit))} ${unit} for ${item.reps} reps`;
-            const openEditor = () => router.push({ pathname: '/log', params: { exerciseId: item.exerciseId } });
-            return (
-              <GlassCard key={item.id} style={styles.performanceCard}>
-                <View style={styles.cardTop}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={editLabel}
-                    onPress={openEditor}
-                    style={({ pressed }) => [styles.exerciseInfo, pressed && styles.pressed]}
-                  >
-                    <AppText variant="label" color={colors.secondary}>{item.muscleGroup.toUpperCase()}</AppText>
-                    <AppText variant="heading" style={styles.exerciseName}>{item.exerciseName}</AppText>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove ${item.exerciseName}`}
-                    hitSlop={8}
-                    onPress={() => askDelete(item)}
-                    style={styles.moreButton}
-                  >
-                    <Ionicons name="trash-outline" color={colors.textFaint} size={19} />
-                  </Pressable>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={editLabel}
-                  onPress={openEditor}
-                  style={({ pressed }) => [pressed && styles.pressed]}
-                >
-                  <View style={styles.setLine}>
-                      <AppText variant="metric">{formatWeight(convertForDisplay(item.weightKg, unit))}</AppText>
-                      <AppText color={colors.textMuted}>{unit}</AppText>
-                      <AppText color={colors.textFaint} style={styles.multiply}>×</AppText>
-                      <AppText variant="metric">{item.reps}</AppText>
-                      <AppText color={colors.textMuted}>reps</AppText>
-                  </View>
-                  <View style={styles.cardFooter}>
-                      <AppText variant="caption" color={colors.textMuted}>{comparePerformance(item, previous, unit)}</AppText>
-                      <View style={styles.recordDots}>
-                        {records.includes('weight') ? <MetricPill label="Weight PR" tone="positive" /> : null}
-                        {records.includes('repsAtWeight') ? <MetricPill label="Rep PR" tone="positive" /> : null}
-                        {records.includes('estimatedStrength') ? <MetricPill label="Strength PR" tone="info" /> : null}
+        <View style={styles.groups}>
+          {groupedToday.map((section) => (
+            <View key={section.muscleGroup}>
+              <View style={styles.groupHeader}>
+                <AppText variant="label" color={colors.secondary} style={styles.groupLabel}>{section.muscleGroup.toUpperCase()}</AppText>
+                <AppText variant="caption" color={colors.textFaint}>{section.performances.length} {section.performances.length === 1 ? 'LIFT' : 'LIFTS'}</AppText>
+              </View>
+              <View style={styles.list}>
+                {section.performances.map((item) => {
+                  const history = historyForExercise(item.exerciseId);
+                  const priorHistory = history.filter((entry) => entry.id !== item.id);
+                  const previous = priorHistory.at(-1) ?? null;
+                  const records = getRecordTypes(item, priorHistory);
+                  const editLabel = `Edit ${item.exerciseName}, ${formatWeight(convertForDisplay(item.weightKg, unit))} ${unit} for ${item.reps} reps`;
+                  const openEditor = () => router.push({ pathname: '/log', params: { exerciseId: item.exerciseId } });
+                  return (
+                    <GlassCard key={item.id} style={styles.performanceCard}>
+                      <View style={styles.cardTop}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={editLabel}
+                          onPress={openEditor}
+                          style={({ pressed }) => [styles.exerciseInfo, pressed && styles.pressed]}
+                        >
+                          <AppText variant="heading" style={styles.exerciseName}>{item.exerciseName}</AppText>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${item.exerciseName}`}
+                          hitSlop={8}
+                          onPress={() => askDelete(item)}
+                          style={styles.moreButton}
+                        >
+                          <Ionicons name="trash-outline" color={colors.textFaint} size={19} />
+                        </Pressable>
                       </View>
-                  </View>
-                </Pressable>
-              </GlassCard>
-            );
-          })}
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={editLabel}
+                        onPress={openEditor}
+                        style={({ pressed }) => [pressed && styles.pressed]}
+                      >
+                        <View style={styles.setLine}>
+                          <AppText variant="metric">{formatWeight(convertForDisplay(item.weightKg, unit))}</AppText>
+                          <AppText color={colors.textMuted}>{unit}</AppText>
+                          <AppText color={colors.textFaint} style={styles.multiply}>×</AppText>
+                          <AppText variant="metric">{item.reps}</AppText>
+                          <AppText color={colors.textMuted}>reps</AppText>
+                        </View>
+                        <View style={styles.cardFooter}>
+                          <AppText variant="caption" color={colors.textMuted}>{comparePerformance(item, previous, unit)}</AppText>
+                          <View style={styles.recordDots}>
+                            {records.includes('weight') ? <MetricPill label="Weight PR" tone="positive" /> : null}
+                            {records.includes('repsAtWeight') ? <MetricPill label="Rep PR" tone="positive" /> : null}
+                            {records.includes('estimatedStrength') ? <MetricPill label="Strength PR" tone="info" /> : null}
+                          </View>
+                        </View>
+                      </Pressable>
+                    </GlassCard>
+                  );
+                })}
+              </View>
+            </View>
+          ))}
         </View>
       )}
 
@@ -217,6 +228,9 @@ const styles = StyleSheet.create({
   errorBanner: { marginTop: 14, borderWidth: 1, borderRadius: 14, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   errorText: { flex: 1 },
   sectionHeader: { marginTop: 30, marginBottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  groups: { gap: 22 },
+  groupHeader: { marginBottom: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  groupLabel: { fontWeight: '700', letterSpacing: 1.3 },
   list: { gap: 10 },
   performanceCard: { padding: 17 },
   pressed: { opacity: 0.7 },

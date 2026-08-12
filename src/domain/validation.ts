@@ -16,15 +16,15 @@ export const customExerciseSchema = z.object({
     'Chest',
     'Back',
     'Shoulders',
-    'Arms',
+    'Biceps',
+    'Triceps',
     'Legs',
     'Core',
     'Full Body',
   ]),
 });
 
-export const backupSchema = z.object({
-  version: z.literal(1),
+const backupBaseSchema = z.object({
   exportedAt: z.string(),
   exercises: z.array(z.object({
     id: z.string(),
@@ -46,3 +46,40 @@ export const backupSchema = z.object({
   })),
   preferences: z.record(z.string(), z.string()),
 });
+
+const legacyBackupSchema = backupBaseSchema.extend({
+  version: z.literal(1),
+});
+
+const fuelBackupSchema = backupBaseSchema.extend({
+  version: z.literal(2),
+  calorieEntries: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    loggedOn: z.string(),
+    calories: z.number().int().positive(),
+    proteinG: z.number().nonnegative(),
+    createdAt: z.string(),
+  })),
+  waterEntries: z.array(z.object({
+    id: z.string(),
+    loggedOn: z.string(),
+    amountMl: z.number().int().positive(),
+    createdAt: z.string(),
+  })),
+  supplements: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    dosage: z.string(),
+    isCustom: z.boolean(),
+    isArchived: z.boolean(),
+    createdAt: z.string(),
+  })),
+  supplementLogs: z.array(z.object({
+    supplementId: z.string(),
+    loggedOn: z.string(),
+    takenAt: z.string(),
+  })),
+});
+
+export const backupSchema = z.discriminatedUnion('version', [legacyBackupSchema, fuelBackupSchema]);

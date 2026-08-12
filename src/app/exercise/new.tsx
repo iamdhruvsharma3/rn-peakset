@@ -11,7 +11,7 @@ import type { MuscleGroup } from '@/domain/models';
 import { customExerciseSchema } from '@/domain/validation';
 import { usePeakTheme } from '@/theme/ThemeProvider';
 
-const GROUPS: MuscleGroup[] = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core', 'Full Body'];
+const GROUPS: MuscleGroup[] = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Legs', 'Core', 'Full Body'];
 
 export default function NewExerciseScreen() {
   const { addCustomExercise } = useAppData();

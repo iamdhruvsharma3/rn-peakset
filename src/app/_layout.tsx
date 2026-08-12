@@ -38,8 +38,8 @@ function AppShell() {
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
         <Stack screenOptions={{ headerShown: false, animation: 'fade_from_bottom' }}>
           <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="log" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
-          <Stack.Screen name="exercise/new" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="log" options={{ presentation: 'card', animation: 'slide_from_right' }} />
+          <Stack.Screen name="exercise/new" options={{ presentation: 'card', animation: 'slide_from_right' }} />
         </Stack>
       </NavigationThemeProvider>
     </PeakThemeProvider>

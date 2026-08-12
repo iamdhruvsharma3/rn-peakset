@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { AppText } from '@/components/ui/AppText';
 import { GlassCard } from '@/components/ui/GlassCard';
 import type { Exercise } from '@/domain/models';
-import { searchExercises } from '@/data/selectors';
+import { groupExercisesByMuscle, searchExercises } from '@/data/selectors';
 import { usePeakTheme } from '@/theme/ThemeProvider';
 
 export function ExercisePicker({
@@ -28,6 +28,7 @@ export function ExercisePicker({
       || (recentIndex.get(a.id) ?? 999) - (recentIndex.get(b.id) ?? 999)
       || a.name.localeCompare(b.name));
   }, [exercises, query, recentExerciseIds]);
+  const groupedResults = useMemo(() => groupExercisesByMuscle(results), [results]);
 
   return (
     <View>
@@ -44,30 +45,40 @@ export function ExercisePicker({
         />
       </View>
       <AppText variant="label" color={colors.textMuted} style={styles.count}>
-        {query ? `${results.length} MATCHES` : 'RECENT & FAVORITES'}
+        {query ? `${results.length} MATCHES BY MUSCLE` : 'EXERCISES BY MUSCLE'}
       </AppText>
-      <View style={styles.list}>
-        {results.map((exercise) => (
-          <Pressable
-            key={exercise.id}
-            accessibilityRole="button"
-            accessibilityLabel={`Log ${exercise.name}`}
-            onPress={() => onSelect(exercise)}
-          >
-            {({ pressed }) => (
-              <GlassCard style={[styles.item, pressed && styles.pressed]}>
-                <View style={[styles.muscleIcon, { backgroundColor: `${colors.secondary}18` }]}>
-                  <Ionicons name="barbell" color={colors.secondary} size={20} />
-                </View>
-                <View style={styles.itemCopy}>
-                  <AppText variant="heading">{exercise.name}</AppText>
-                  <AppText variant="caption" color={colors.textMuted}>{exercise.muscleGroup}</AppText>
-                </View>
-                {exercise.isFavorite ? <Ionicons name="star" color={colors.primary} size={18} /> : null}
-                <Ionicons name="chevron-forward" color={colors.textFaint} size={18} />
-              </GlassCard>
-            )}
-          </Pressable>
+      <View style={styles.groups}>
+        {groupedResults.map((section) => (
+          <View key={section.muscleGroup}>
+            <View style={styles.groupHeading}>
+              <AppText variant="label" color={colors.secondary} style={styles.groupName}>{section.muscleGroup.toUpperCase()}</AppText>
+              <AppText variant="caption" color={colors.textFaint}>{section.exercises.length}</AppText>
+            </View>
+            <View style={styles.list}>
+              {section.exercises.map((exercise) => (
+                <Pressable
+                  key={exercise.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Log ${exercise.name}`}
+                  onPress={() => onSelect(exercise)}
+                >
+                  {({ pressed }) => (
+                    <GlassCard style={[styles.item, pressed && styles.pressed]}>
+                      <View style={[styles.muscleIcon, { backgroundColor: `${colors.secondary}18` }]}>
+                        <Ionicons name="barbell" color={colors.secondary} size={20} />
+                      </View>
+                      <View style={styles.itemCopy}>
+                        <AppText variant="heading">{exercise.name}</AppText>
+                        <AppText variant="caption" color={colors.textMuted}>{exercise.muscleGroup}</AppText>
+                      </View>
+                      {exercise.isFavorite ? <Ionicons name="star" color={colors.primary} size={18} /> : null}
+                      <Ionicons name="chevron-forward" color={colors.textFaint} size={18} />
+                    </GlassCard>
+                  )}
+                </Pressable>
+              ))}
+            </View>
+          </View>
         ))}
       </View>
     </View>
@@ -78,6 +89,9 @@ const styles = StyleSheet.create({
   search: { height: 54, borderWidth: 1, borderRadius: 17, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
   searchInput: { flex: 1, height: '100%', fontSize: 15 },
   count: { marginTop: 20, marginBottom: 10, letterSpacing: 1.4, fontWeight: '700' },
+  groups: { gap: 22 },
+  groupHeading: { marginBottom: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  groupName: { fontWeight: '700', letterSpacing: 1.2 },
   list: { gap: 10 },
   item: { flexDirection: 'row', alignItems: 'center', padding: 13, borderRadius: 18 },
   muscleIcon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },

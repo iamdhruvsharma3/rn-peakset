@@ -1,10 +1,14 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type {
+  CalorieEntry,
   DailyPerformance,
   Exercise,
   MuscleGroup,
   PerformancePoint,
+  Supplement,
+  SupplementLog,
+  WaterEntry,
 } from '@/domain/models';
 import { SEED_EXERCISES } from './seedExercises';
 import { runDatabaseTransaction } from './transactions';
@@ -29,6 +33,37 @@ export interface PerformanceRow {
   note: string;
   created_at: string;
   updated_at: string;
+}
+
+interface CalorieEntryRow {
+  id: string;
+  logged_on: string;
+  name: string;
+  calories: number;
+  protein_g: number;
+  created_at: string;
+}
+
+interface WaterEntryRow {
+  id: string;
+  logged_on: string;
+  amount_ml: number;
+  created_at: string;
+}
+
+interface SupplementRow {
+  id: string;
+  name: string;
+  dosage: string;
+  is_custom: number;
+  is_archived: number;
+  created_at: string;
+}
+
+interface SupplementLogRow {
+  supplement_id: string;
+  logged_on: string;
+  taken_at: string;
 }
 
 export function mapExerciseRow(row: ExerciseRow): Exercise {
@@ -57,6 +92,45 @@ export function mapPerformanceRow(row: PerformanceRow): DailyPerformance {
   };
 }
 
+export function mapCalorieEntryRow(row: CalorieEntryRow): CalorieEntry {
+  return {
+    id: row.id,
+    loggedOn: row.logged_on,
+    name: row.name,
+    calories: row.calories,
+    proteinG: row.protein_g,
+    createdAt: row.created_at,
+  };
+}
+
+export function mapWaterEntryRow(row: WaterEntryRow): WaterEntry {
+  return {
+    id: row.id,
+    loggedOn: row.logged_on,
+    amountMl: row.amount_ml,
+    createdAt: row.created_at,
+  };
+}
+
+export function mapSupplementRow(row: SupplementRow): Supplement {
+  return {
+    id: row.id,
+    name: row.name,
+    dosage: row.dosage,
+    isCustom: row.is_custom === 1,
+    isArchived: row.is_archived === 1,
+    createdAt: row.created_at,
+  };
+}
+
+export function mapSupplementLogRow(row: SupplementLogRow): SupplementLog {
+  return {
+    supplementId: row.supplement_id,
+    loggedOn: row.logged_on,
+    takenAt: row.taken_at,
+  };
+}
+
 function createId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
 }
@@ -79,11 +153,214 @@ export async function seedExerciseCatalogue(db: SQLiteDatabase): Promise<void> {
   });
 }
 
+const DEFAULT_SUPPLEMENTS = [
+  { id: 'supp-creatine', name: 'Creatine', dosage: '5 g' },
+  { id: 'supp-protein', name: 'Protein', dosage: '1 serving' },
+  { id: 'supp-multivitamin', name: 'Multivitamin', dosage: '1 serving' },
+];
+
+export async function seedSupplementCatalogue(db: SQLiteDatabase): Promise<void> {
+  const now = new Date().toISOString();
+  await runDatabaseTransaction(db, async (txn) => {
+    for (const supplement of DEFAULT_SUPPLEMENTS) {
+      await txn.runAsync(
+        `INSERT OR IGNORE INTO supplements
+          (id, name, dosage, is_custom, is_archived, created_at)
+         VALUES (?, ?, ?, 0, 0, ?)`,
+        supplement.id,
+        supplement.name,
+        supplement.dosage,
+        now,
+      );
+    }
+  });
+}
+
+export async function listCalorieEntriesForDate(
+  db: SQLiteDatabase,
+  dateKey: string,
+): Promise<CalorieEntry[]> {
+  const rows = await db.getAllAsync<CalorieEntryRow>(
+    `SELECT id, logged_on, name, calories, protein_g, created_at
+     FROM calorie_entries
+     WHERE logged_on = ?
+     ORDER BY created_at DESC`,
+    dateKey,
+  );
+  return rows.map(mapCalorieEntryRow);
+}
+
+export async function listAllCalorieEntries(db: SQLiteDatabase): Promise<CalorieEntry[]> {
+  const rows = await db.getAllAsync<CalorieEntryRow>(
+    `SELECT id, logged_on, name, calories, protein_g, created_at
+     FROM calorie_entries
+     ORDER BY logged_on ASC, created_at ASC`,
+  );
+  return rows.map(mapCalorieEntryRow);
+}
+
+export async function addCalorieEntry(
+  db: SQLiteDatabase,
+  input: { loggedOn: string; name: string; calories: number; proteinG?: number },
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO calorie_entries (id, logged_on, name, calories, protein_g, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    createId('meal'),
+    input.loggedOn,
+    input.name.trim(),
+    Math.round(input.calories),
+    input.proteinG ?? 0,
+    new Date().toISOString(),
+  );
+}
+
+export async function deleteCalorieEntry(db: SQLiteDatabase, id: string): Promise<void> {
+  await db.runAsync('DELETE FROM calorie_entries WHERE id = ?', id);
+}
+
+export async function listWaterEntriesForDate(
+  db: SQLiteDatabase,
+  dateKey: string,
+): Promise<WaterEntry[]> {
+  const rows = await db.getAllAsync<WaterEntryRow>(
+    `SELECT id, logged_on, amount_ml, created_at
+     FROM water_entries
+     WHERE logged_on = ?
+     ORDER BY created_at DESC`,
+    dateKey,
+  );
+  return rows.map(mapWaterEntryRow);
+}
+
+export async function listAllWaterEntries(db: SQLiteDatabase): Promise<WaterEntry[]> {
+  const rows = await db.getAllAsync<WaterEntryRow>(
+    `SELECT id, logged_on, amount_ml, created_at
+     FROM water_entries
+     ORDER BY logged_on ASC, created_at ASC`,
+  );
+  return rows.map(mapWaterEntryRow);
+}
+
+export async function addWaterEntry(
+  db: SQLiteDatabase,
+  input: { loggedOn: string; amountMl: number },
+): Promise<void> {
+  await db.runAsync(
+    'INSERT INTO water_entries (id, logged_on, amount_ml, created_at) VALUES (?, ?, ?, ?)',
+    createId('water'),
+    input.loggedOn,
+    Math.round(input.amountMl),
+    new Date().toISOString(),
+  );
+}
+
+export async function deleteWaterEntry(db: SQLiteDatabase, id: string): Promise<void> {
+  await db.runAsync('DELETE FROM water_entries WHERE id = ?', id);
+}
+
+export async function listSupplements(db: SQLiteDatabase): Promise<Supplement[]> {
+  const rows = await db.getAllAsync<SupplementRow>(
+    `SELECT id, name, dosage, is_custom, is_archived, created_at
+     FROM supplements
+     WHERE is_archived = 0
+     ORDER BY is_custom ASC, name COLLATE NOCASE ASC`,
+  );
+  return rows.map(mapSupplementRow);
+}
+
+export async function listAllSupplementsIncludingArchived(db: SQLiteDatabase): Promise<Supplement[]> {
+  const rows = await db.getAllAsync<SupplementRow>(
+    `SELECT id, name, dosage, is_custom, is_archived, created_at
+     FROM supplements
+     ORDER BY is_custom ASC, name COLLATE NOCASE ASC`,
+  );
+  return rows.map(mapSupplementRow);
+}
+
+export async function listSupplementLogsForDate(
+  db: SQLiteDatabase,
+  dateKey: string,
+): Promise<SupplementLog[]> {
+  const rows = await db.getAllAsync<SupplementLogRow>(
+    `SELECT supplement_id, logged_on, taken_at
+     FROM supplement_logs
+     WHERE logged_on = ?`,
+    dateKey,
+  );
+  return rows.map(mapSupplementLogRow);
+}
+
+export async function listAllSupplementLogs(db: SQLiteDatabase): Promise<SupplementLog[]> {
+  const rows = await db.getAllAsync<SupplementLogRow>(
+    `SELECT supplement_id, logged_on, taken_at
+     FROM supplement_logs
+     ORDER BY logged_on ASC, taken_at ASC`,
+  );
+  return rows.map(mapSupplementLogRow);
+}
+
+export async function createSupplement(
+  db: SQLiteDatabase,
+  input: { name: string; dosage?: string },
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO supplements (id, name, dosage, is_custom, is_archived, created_at)
+     VALUES (?, ?, ?, 1, 0, ?)`,
+    createId('supp'),
+    input.name.trim(),
+    input.dosage?.trim() ?? '',
+    new Date().toISOString(),
+  );
+}
+
+export async function toggleSupplementForDate(
+  db: SQLiteDatabase,
+  supplementId: string,
+  dateKey: string,
+): Promise<void> {
+  const existing = await db.getFirstAsync<{ supplement_id: string }>(
+    'SELECT supplement_id FROM supplement_logs WHERE supplement_id = ? AND logged_on = ?',
+    supplementId,
+    dateKey,
+  );
+  if (existing) {
+    await db.runAsync(
+      'DELETE FROM supplement_logs WHERE supplement_id = ? AND logged_on = ?',
+      supplementId,
+      dateKey,
+    );
+    return;
+  }
+  await db.runAsync(
+    'INSERT INTO supplement_logs (supplement_id, logged_on, taken_at) VALUES (?, ?, ?)',
+    supplementId,
+    dateKey,
+    new Date().toISOString(),
+  );
+}
+
+export async function archiveSupplement(db: SQLiteDatabase, supplementId: string): Promise<void> {
+  await db.runAsync(
+    'UPDATE supplements SET is_archived = 1 WHERE id = ? AND is_custom = 1',
+    supplementId,
+  );
+}
+
 export async function listExercises(db: SQLiteDatabase): Promise<Exercise[]> {
   const rows = await db.getAllAsync<ExerciseRow>(`
     SELECT id, name, muscle_group, is_custom, is_favorite, is_archived
     FROM exercises
     WHERE is_archived = 0
+    ORDER BY is_favorite DESC, name COLLATE NOCASE ASC
+  `);
+  return rows.map(mapExerciseRow);
+}
+
+export async function listAllExercisesIncludingArchived(db: SQLiteDatabase): Promise<Exercise[]> {
+  const rows = await db.getAllAsync<ExerciseRow>(`
+    SELECT id, name, muscle_group, is_custom, is_favorite, is_archived
+    FROM exercises
     ORDER BY is_favorite DESC, name COLLATE NOCASE ASC
   `);
   return rows.map(mapExerciseRow);
@@ -283,6 +560,11 @@ export async function setPreference(
 
 export async function resetUserData(db: SQLiteDatabase): Promise<void> {
   await runDatabaseTransaction(db, async (txn) => {
+    await txn.runAsync('DELETE FROM supplement_logs');
+    await txn.runAsync('DELETE FROM calorie_entries');
+    await txn.runAsync('DELETE FROM water_entries');
+    await txn.runAsync('DELETE FROM supplements WHERE is_custom = 1');
+    await txn.runAsync('UPDATE supplements SET is_archived = 0');
     await txn.runAsync('DELETE FROM daily_performances');
     await txn.runAsync('DELETE FROM exercises WHERE is_custom = 1');
     await txn.runAsync('UPDATE exercises SET is_favorite = 0, is_archived = 0');

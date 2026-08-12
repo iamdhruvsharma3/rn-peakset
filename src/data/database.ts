@@ -1,7 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 
 import { migrateDatabase } from './migrations';
-import { seedExerciseCatalogue } from './repositories';
+import { seedExerciseCatalogue, seedSupplementCatalogue } from './repositories';
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -10,6 +10,7 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
     databasePromise = SQLite.openDatabaseAsync('peakset.db').then(async (db) => {
       await migrateDatabase(db);
       await seedExerciseCatalogue(db);
+      await seedSupplementCatalogue(db);
       return db;
     });
   }

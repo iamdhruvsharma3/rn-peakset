@@ -1,0 +1,449 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Haptics from 'expo-haptics';
+import React, { useMemo, useState } from 'react';
+import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
+
+import { AppText } from '@/components/ui/AppText';
+import { GlassCard } from '@/components/ui/GlassCard';
+import { GradientButton } from '@/components/ui/GradientButton';
+import { Screen } from '@/components/ui/Screen';
+import { useAppData } from '@/data/AppDataProvider';
+import { usePeakTheme } from '@/theme/ThemeProvider';
+
+function ProgressRing({
+  progress,
+  value,
+  label,
+  color,
+}: {
+  progress: number;
+  value: string;
+  label: string;
+  color: string;
+}) {
+  const { colors } = usePeakTheme();
+  const size = 112;
+  const stroke = 9;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const normalized = Math.max(0, Math.min(progress, 1));
+  return (
+    <View style={styles.ringWrap} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Svg width={size} height={size} style={styles.ringSvg}>
+        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={colors.border} strokeWidth={stroke} fill="none" />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={color}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={circumference * (1 - normalized)}
+          fill="none"
+          rotation="-90"
+          origin={`${size / 2}, ${size / 2}`}
+        />
+      </Svg>
+      <View style={styles.ringText} pointerEvents="none">
+        <AppText variant="heading">{value}</AppText>
+        <AppText variant="caption" color={colors.textMuted}>{label}</AppText>
+      </View>
+    </View>
+  );
+}
+
+function InlineInput({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  numeric = false,
+}: {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder: string;
+  numeric?: boolean;
+}) {
+  const { colors, font } = usePeakTheme();
+  return (
+    <View style={styles.inputGroup}>
+      <AppText variant="caption" color={colors.textMuted} style={styles.inputLabel}>{label.toUpperCase()}</AppText>
+      <TextInput
+        accessibilityLabel={label}
+        keyboardType={numeric ? 'number-pad' : 'default'}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textFaint}
+        value={value}
+        onChangeText={onChangeText}
+        style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.backgroundAlt, fontFamily: font.regular }]}
+      />
+    </View>
+  );
+}
+
+export default function FuelScreen() {
+  const {
+    calorieEntries,
+    waterEntries,
+    supplements,
+    supplementLogs,
+    dailyTargets,
+    addCalorie,
+    removeCalorie,
+    addWater,
+    removeWater,
+    addSupplement,
+    toggleSupplement,
+    archiveCustomSupplement,
+    setDailyTargets,
+  } = useAppData();
+  const { colors } = usePeakTheme();
+  const [showMealForm, setShowMealForm] = useState(false);
+  const [showSupplementForm, setShowSupplementForm] = useState(false);
+  const [editingTargets, setEditingTargets] = useState(false);
+  const [mealName, setMealName] = useState('');
+  const [calories, setCalories] = useState('');
+  const [protein, setProtein] = useState('');
+  const [supplementName, setSupplementName] = useState('');
+  const [dosage, setDosage] = useState('');
+  const [calorieTarget, setCalorieTarget] = useState(String(dailyTargets.calories));
+  const [waterTarget, setWaterTarget] = useState(String(dailyTargets.waterMl));
+  const [saving, setSaving] = useState(false);
+
+  const totals = useMemo(() => ({
+    calories: calorieEntries.reduce((sum, item) => sum + item.calories, 0),
+    protein: calorieEntries.reduce((sum, item) => sum + item.proteinG, 0),
+    waterMl: waterEntries.reduce((sum, item) => sum + item.amountMl, 0),
+  }), [calorieEntries, waterEntries]);
+  const takenIds = useMemo(
+    () => new Set(supplementLogs.map((item) => item.supplementId)),
+    [supplementLogs],
+  );
+  const supplementsTaken = supplements.filter((item) => takenIds.has(item.id)).length;
+  const calorieRemaining = Math.max(0, dailyTargets.calories - totals.calories);
+  const latestWaterEntry = waterEntries[0];
+
+  const saveMeal = async () => {
+    const calorieValue = Number(calories);
+    const proteinValue = protein.trim() ? Number(protein) : 0;
+    if (mealName.trim().length < 2 || !Number.isFinite(calorieValue) || calorieValue <= 0 || calorieValue > 10000) {
+      Alert.alert('Check this meal', 'Add a meal name and calories between 1 and 10,000.');
+      return;
+    }
+    if (!Number.isFinite(proteinValue) || proteinValue < 0 || proteinValue > 1000) {
+      Alert.alert('Check protein', 'Protein must be between 0 and 1,000 grams.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await addCalorie({ name: mealName, calories: calorieValue, proteinG: proteinValue });
+      setMealName('');
+      setCalories('');
+      setProtein('');
+      setShowMealForm(false);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      Alert.alert('Meal not saved', 'Your local food log could not be updated.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const logWater = async (amountMl: number) => {
+    try {
+      await addWater(amountMl);
+      await Haptics.selectionAsync();
+    } catch {
+      Alert.alert('Water not saved', 'Your local water log could not be updated.');
+    }
+  };
+
+  const saveSupplement = async () => {
+    if (supplementName.trim().length < 2) {
+      Alert.alert('Name your supplement', 'Enter at least two characters.');
+      return;
+    }
+    try {
+      await addSupplement({ name: supplementName, dosage });
+      setSupplementName('');
+      setDosage('');
+      setShowSupplementForm(false);
+    } catch {
+      Alert.alert('Supplement not saved', 'Use a unique name and try again.');
+    }
+  };
+
+  const saveTargets = async () => {
+    const nextCalories = Number(calorieTarget);
+    const nextWater = Number(waterTarget);
+    if (!Number.isFinite(nextCalories) || nextCalories < 500 || nextCalories > 10000
+      || !Number.isFinite(nextWater) || nextWater < 250 || nextWater > 15000) {
+      Alert.alert('Check daily goals', 'Calories must be 500–10,000 and water must be 250–15,000 ml.');
+      return;
+    }
+    await setDailyTargets({ calories: Math.round(nextCalories), waterMl: Math.round(nextWater) });
+    setEditingTargets(false);
+  };
+
+  return (
+    <Screen>
+      <View style={styles.headerRow}>
+        <View style={styles.headerCopy}>
+          <AppText variant="label" color={colors.primary} style={styles.eyebrow}>FUEL / DAILY</AppText>
+          <AppText variant="display" style={styles.title}>Feed the work.</AppText>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Edit daily nutrition and water goals"
+          onPress={() => setEditingTargets((value) => !value)}
+          style={[styles.targetButton, { borderColor: colors.border, backgroundColor: colors.surface }]}
+        >
+          <Ionicons name="options-outline" color={colors.textMuted} size={20} />
+        </Pressable>
+      </View>
+      <AppText color={colors.textMuted} style={styles.subtitle}>Calories, hydration, and your supplement routine—one clean daily signal.</AppText>
+
+      {editingTargets ? (
+        <GlassCard style={styles.targetEditor}>
+          <View style={styles.formTitleRow}>
+            <AppText variant="heading">Daily goals</AppText>
+            <Pressable accessibilityRole="button" onPress={() => setEditingTargets(false)} hitSlop={8}>
+              <Ionicons name="close" color={colors.textMuted} size={22} />
+            </Pressable>
+          </View>
+          <View style={styles.twoColumns}>
+            <InlineInput label="Calories" value={calorieTarget} onChangeText={setCalorieTarget} placeholder="2200" numeric />
+            <InlineInput label="Water (ml)" value={waterTarget} onChangeText={setWaterTarget} placeholder="3000" numeric />
+          </View>
+          <GradientButton label="Save daily goals" onPress={() => void saveTargets()} />
+        </GlassCard>
+      ) : null}
+
+      <GlassCard style={styles.overviewCard}>
+        <View style={styles.ringsRow}>
+          <ProgressRing
+            progress={totals.calories / dailyTargets.calories}
+            value={`${Math.round((totals.calories / dailyTargets.calories) * 100)}%`}
+            label="CALORIES"
+            color={colors.primary}
+          />
+          <ProgressRing
+            progress={totals.waterMl / dailyTargets.waterMl}
+            value={`${Math.round((totals.waterMl / dailyTargets.waterMl) * 100)}%`}
+            label="WATER"
+            color={colors.secondary}
+          />
+        </View>
+        <View style={[styles.overviewRule, { backgroundColor: colors.border }]} />
+        <View style={styles.overviewStats}>
+          <View style={styles.overviewStat}><AppText variant="heading">{calorieRemaining}</AppText><AppText variant="caption" color={colors.textMuted}>KCAL LEFT</AppText></View>
+          <View style={styles.overviewStat}><AppText variant="heading">{Math.round(totals.protein)}g</AppText><AppText variant="caption" color={colors.textMuted}>PROTEIN</AppText></View>
+          <View style={styles.overviewStat}><AppText variant="heading">{supplementsTaken}/{supplements.length}</AppText><AppText variant="caption" color={colors.textMuted}>SUPPLEMENTS</AppText></View>
+        </View>
+      </GlassCard>
+
+      <View style={styles.sectionHeader}>
+        <View>
+          <AppText variant="label" color={colors.secondary} style={styles.sectionEyebrow}>CALORIE TRACKER</AppText>
+          <AppText variant="title" style={styles.sectionTitle}>{totals.calories} <AppText color={colors.textMuted}>/ {dailyTargets.calories}</AppText></AppText>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add meal"
+          onPress={() => setShowMealForm((value) => !value)}
+          style={[styles.addButton, { backgroundColor: colors.primary }]}
+        >
+          <Ionicons name={showMealForm ? 'close' : 'add'} color={colors.primaryText} size={24} />
+        </Pressable>
+      </View>
+      <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+        <View style={[styles.progressFill, { backgroundColor: colors.primary, width: `${Math.min(100, (totals.calories / dailyTargets.calories) * 100)}%` }]} />
+      </View>
+
+      {showMealForm ? (
+        <GlassCard style={styles.formCard}>
+          <AppText variant="heading">Log food</AppText>
+          <InlineInput label="Meal or food" value={mealName} onChangeText={setMealName} placeholder="Chicken rice bowl" />
+          <View style={styles.twoColumns}>
+            <InlineInput label="Calories" value={calories} onChangeText={setCalories} placeholder="650" numeric />
+            <InlineInput label="Protein (g)" value={protein} onChangeText={setProtein} placeholder="45" numeric />
+          </View>
+          <GradientButton label={saving ? 'Saving…' : 'Add to today'} disabled={saving} onPress={() => void saveMeal()} />
+        </GlassCard>
+      ) : null}
+
+      <View style={styles.entryList}>
+        {calorieEntries.map((item) => (
+          <View key={item.id} style={[styles.entryRow, { borderBottomColor: colors.border }]}>
+            <View style={[styles.entryIcon, { backgroundColor: `${colors.primary}16` }]}>
+              <Ionicons name="restaurant-outline" color={colors.primary} size={18} />
+            </View>
+            <View style={styles.entryCopy}>
+              <AppText variant="heading" numberOfLines={1}>{item.name}</AppText>
+              <AppText variant="caption" color={colors.textMuted}>{item.proteinG ? `${Math.round(item.proteinG)} g protein` : 'Calories logged'}</AppText>
+            </View>
+            <AppText variant="heading">{item.calories}</AppText>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${item.name}`} onPress={() => void removeCalorie(item.id)} style={styles.rowAction}>
+              <Ionicons name="close" color={colors.textFaint} size={18} />
+            </Pressable>
+          </View>
+        ))}
+        {!calorieEntries.length ? <AppText color={colors.textMuted} style={styles.emptyCopy}>No food logged yet. Start with your next meal.</AppText> : null}
+      </View>
+
+      <GlassCard style={styles.waterCard}>
+        <View style={styles.waterHeader}>
+          <View style={[styles.waterIcon, { backgroundColor: `${colors.secondary}18` }]}>
+            <Ionicons name="water" color={colors.secondary} size={24} />
+          </View>
+          <View style={styles.waterCopy}>
+            <AppText variant="label" color={colors.secondary} style={styles.sectionEyebrow}>WATER TRACKER</AppText>
+            <AppText variant="title" style={styles.waterMetric}>{(totals.waterMl / 1000).toFixed(1)}L</AppText>
+            <AppText variant="caption" color={colors.textMuted}>of {(dailyTargets.waterMl / 1000).toFixed(1)}L daily goal</AppText>
+          </View>
+          {latestWaterEntry ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Undo last water entry" onPress={() => void removeWater(latestWaterEntry.id)} style={styles.undoWater}>
+              <Ionicons name="arrow-undo" color={colors.textMuted} size={18} />
+            </Pressable>
+          ) : null}
+        </View>
+        <View style={styles.waterActions}>
+          {[250, 500, 750].map((amount) => (
+            <Pressable
+              key={amount}
+              accessibilityRole="button"
+              accessibilityLabel={`Add ${amount} milliliters of water`}
+              onPress={() => void logWater(amount)}
+              style={({ pressed }) => [styles.waterAction, { borderColor: colors.border, backgroundColor: colors.backgroundAlt }, pressed && styles.pressed]}
+            >
+              <Ionicons name="add" color={colors.secondary} size={17} />
+              <AppText variant="label" color={colors.secondary} style={styles.waterActionText}>{amount} ML</AppText>
+            </Pressable>
+          ))}
+        </View>
+      </GlassCard>
+
+      <View style={styles.supplementHeader}>
+        <View>
+          <AppText variant="label" color={colors.primary} style={styles.sectionEyebrow}>SUPPLEMENT TRACKER</AppText>
+          <AppText variant="title" style={styles.sectionTitle}>Today’s stack.</AppText>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add custom supplement"
+          onPress={() => setShowSupplementForm((value) => !value)}
+          style={[styles.outlineAdd, { borderColor: colors.border }]}
+        >
+          <Ionicons name={showSupplementForm ? 'close' : 'add'} color={colors.text} size={22} />
+        </Pressable>
+      </View>
+
+      {showSupplementForm ? (
+        <GlassCard style={styles.formCard}>
+          <AppText variant="heading">Add to your stack</AppText>
+          <InlineInput label="Supplement" value={supplementName} onChangeText={setSupplementName} placeholder="Electrolytes" />
+          <InlineInput label="Serving note" value={dosage} onChangeText={setDosage} placeholder="1 scoop" />
+          <GradientButton label="Add supplement" onPress={() => void saveSupplement()} />
+        </GlassCard>
+      ) : null}
+
+      <View style={styles.supplementList}>
+        {supplements.map((supplement) => {
+          const taken = takenIds.has(supplement.id);
+          return (
+            <Pressable
+              key={supplement.id}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: taken }}
+              accessibilityLabel={`${supplement.name}, ${taken ? 'taken' : 'not taken'}`}
+              onPress={() => void toggleSupplement(supplement.id)}
+            >
+              {({ pressed }) => (
+                <GlassCard style={[styles.supplementRow, taken && { borderColor: `${colors.primary}66` }, pressed && styles.pressed]}>
+                  <View style={[styles.check, { borderColor: taken ? colors.primary : colors.borderStrong, backgroundColor: taken ? colors.primary : 'transparent' }]}>
+                    {taken ? <Ionicons name="checkmark" color={colors.primaryText} size={18} /> : null}
+                  </View>
+                  <View style={styles.supplementCopy}>
+                    <AppText variant="heading" color={taken ? colors.text : colors.textMuted}>{supplement.name}</AppText>
+                    <AppText variant="caption" color={colors.textFaint}>{supplement.dosage || 'No serving note'}</AppText>
+                  </View>
+                  {supplement.isCustom ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Archive ${supplement.name}`}
+                      hitSlop={8}
+                      onPress={(event) => {
+                        event.stopPropagation();
+                        void archiveCustomSupplement(supplement.id);
+                      }}
+                      style={styles.rowAction}
+                    >
+                      <Ionicons name="archive-outline" color={colors.textFaint} size={18} />
+                    </Pressable>
+                  ) : null}
+                </GlassCard>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+      <AppText variant="caption" color={colors.textFaint} style={styles.disclaimer}>Tracking only. Follow the serving guidance you already use or advice from a qualified professional.</AppText>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  headerRow: { flexDirection: 'row', alignItems: 'center' },
+  headerCopy: { flex: 1 },
+  eyebrow: { fontWeight: '700', letterSpacing: 1.8 },
+  title: { marginTop: 8 },
+  subtitle: { marginTop: 8, maxWidth: 350 },
+  targetButton: { width: 46, height: 46, borderRadius: 15, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  targetEditor: { marginTop: 20, gap: 14 },
+  formTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  overviewCard: { marginTop: 24, padding: 20 },
+  ringsRow: { flexDirection: 'row', justifyContent: 'space-evenly' },
+  ringWrap: { width: 112, height: 112, alignItems: 'center', justifyContent: 'center' },
+  ringSvg: { position: 'absolute' },
+  ringText: { alignItems: 'center', gap: 1 },
+  overviewRule: { height: 1, marginVertical: 18 },
+  overviewStats: { flexDirection: 'row' },
+  overviewStat: { flex: 1, alignItems: 'center', gap: 2 },
+  sectionHeader: { marginTop: 30, flexDirection: 'row', alignItems: 'center' },
+  sectionEyebrow: { fontWeight: '700', letterSpacing: 1.3 },
+  sectionTitle: { marginTop: 4 },
+  addButton: { marginLeft: 'auto', width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  progressTrack: { height: 7, borderRadius: 4, marginTop: 14, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 4 },
+  formCard: { marginTop: 14, gap: 14 },
+  inputGroup: { flex: 1, gap: 5 },
+  inputLabel: { fontWeight: '700', letterSpacing: 0.8 },
+  input: { height: 50, borderRadius: 14, borderWidth: 1, paddingHorizontal: 13, fontSize: 15 },
+  twoColumns: { flexDirection: 'row', gap: 10 },
+  entryList: { marginTop: 12 },
+  entryRow: { minHeight: 66, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center' },
+  entryIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  entryCopy: { flex: 1, minWidth: 0, marginLeft: 11, gap: 1 },
+  rowAction: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center' },
+  emptyCopy: { paddingVertical: 22, textAlign: 'center' },
+  waterCard: { marginTop: 26, padding: 18 },
+  waterHeader: { flexDirection: 'row', alignItems: 'center' },
+  waterIcon: { width: 52, height: 52, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  waterCopy: { flex: 1, marginLeft: 13 },
+  waterMetric: { marginTop: 2 },
+  undoWater: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  waterActions: { flexDirection: 'row', gap: 8, marginTop: 17 },
+  waterAction: { flex: 1, minHeight: 44, borderRadius: 13, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  waterActionText: { fontWeight: '700' },
+  supplementHeader: { marginTop: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  outlineAdd: { width: 46, height: 46, borderRadius: 15, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  supplementList: { marginTop: 14, gap: 9 },
+  supplementRow: { minHeight: 72, padding: 14, borderRadius: 18, flexDirection: 'row', alignItems: 'center' },
+  check: { width: 30, height: 30, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  supplementCopy: { flex: 1, marginLeft: 12, gap: 1 },
+  pressed: { opacity: 0.65 },
+  disclaimer: { marginTop: 16, textAlign: 'center', paddingHorizontal: 16 },
+});

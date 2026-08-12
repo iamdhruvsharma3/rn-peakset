@@ -12,7 +12,8 @@ const performance: DailyPerformance = {
 describe('local exports', () => {
   it('creates and parses a versioned backup round trip', () => {
     const document = createBackupDocument([exercise], [performance], { weightUnit: 'kg', theme: 'dark' }, '2026-08-07T12:00:00Z');
-    expect(document.version).toBe(1);
+    expect(document.version).toBe(2);
+    expect(document.calorieEntries).toEqual([]);
     expect(parseBackupDocument(JSON.stringify(document))).toEqual(document);
   });
 

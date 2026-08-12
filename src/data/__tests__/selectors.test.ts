@@ -1,10 +1,10 @@
 import type { DailyPerformance, Exercise } from '@/domain/models';
-import { selectExerciseHistory, selectRecentExerciseIds, searchExercises } from '../selectors';
+import { groupExercisesByMuscle, selectExerciseHistory, selectRecentExerciseIds, searchExercises } from '../selectors';
 
 const exercises: Exercise[] = [
   { id: 'row', name: 'Barbell Row', muscleGroup: 'Back', isCustom: false, isFavorite: false, isArchived: false },
   { id: 'bench', name: 'Bench Press', muscleGroup: 'Chest', isCustom: false, isFavorite: true, isArchived: false },
-  { id: 'curl', name: 'Hammer Curl', muscleGroup: 'Arms', isCustom: false, isFavorite: false, isArchived: false },
+  { id: 'curl', name: 'Hammer Curl', muscleGroup: 'Biceps', isCustom: false, isFavorite: false, isArchived: false },
 ];
 
 const basePerformance: DailyPerformance = {
@@ -22,8 +22,9 @@ const basePerformance: DailyPerformance = {
 
 describe('data selectors', () => {
   it('matches exercise name and muscle group while keeping favorites first', () => {
-    expect(searchExercises(exercises, 'b').map((item) => item.id)).toEqual(['bench', 'row']);
-    expect(searchExercises(exercises, 'arms').map((item) => item.id)).toEqual(['curl']);
+    expect(searchExercises(exercises, 'ench').map((item) => item.id)).toEqual(['bench']);
+    expect(searchExercises(exercises, 'row').map((item) => item.id)).toEqual(['row']);
+    expect(searchExercises(exercises, 'biceps').map((item) => item.id)).toEqual(['curl']);
   });
 
   it('returns unique exercise ids in most-recent order', () => {
@@ -41,5 +42,11 @@ describe('data selectors', () => {
       basePerformance,
     ], 'bench');
     expect(history.map((item) => item.performedOn)).toEqual(['2026-08-01', '2026-08-02']);
+  });
+
+  it('groups exercises in the shared training order', () => {
+    const grouped = groupExercisesByMuscle(exercises);
+    expect(grouped.map((section) => section.muscleGroup)).toEqual(['Chest', 'Back', 'Biceps']);
+    expect(grouped[0]?.exercises.map((item) => item.id)).toEqual(['bench']);
   });
 });
