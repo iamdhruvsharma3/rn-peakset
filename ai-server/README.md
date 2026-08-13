@@ -35,9 +35,11 @@ curl -X POST 'https://peakset-ai-nutrition.<your-subdomain>.workers.dev/nutritio
   --data '{"description":"banana shake with 2 bananas and 200 ml whole milk"}'
 ```
 
-The Worker tries `nvidia/nemotron-3-ultra-550b-a55b` for text first, then falls back to `nvidia/nemotron-mini-4b-instruct` if the free Ultra queue fails to respond within eight seconds. It uses `nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-NVFP4` for photos. These values can be changed in `wrangler.jsonc` without touching the mobile app.
+The Worker tries `nvidia/nemotron-3-ultra-550b-a55b` for text first, then falls back to `nvidia/nemotron-3-nano-30b-a3b` if the free Ultra queue fails to respond within eight seconds. It uses `nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-NVFP4` for photos. These values can be changed in `wrangler.jsonc` without touching the mobile app.
 
 NVIDIA's free development endpoints may occasionally be throttled or slow. The Worker limits text estimation to 20 seconds total across its primary and fallback models, then returns PeakSet's normal manual-entry fallback rather than leaving the food form loading.
+
+The deployed testing Worker permits 20 AI estimates per hashed IP address each day. This protects the shared free quota, but it is not user authentication; add real account/device authentication before public distribution.
 
 ## Before inviting external testers
 

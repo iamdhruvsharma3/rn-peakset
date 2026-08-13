@@ -4,6 +4,10 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-08-13",
   "workers_dev": true,
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "kv_namespaces": [
+    { "binding": "PEAKSET_RATE_LIMIT", "id": "36201539e6604c0496f0166f95cf754c" }
+  ],
   "vars": {
     "NVIDIA_TEXT_MODEL": "nvidia/nemotron-3-ultra-550b-a55b",
     "NVIDIA_TEXT_FALLBACK_MODEL": "nvidia/nemotron-mini-4b-instruct",

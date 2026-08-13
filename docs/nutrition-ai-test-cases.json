@@ -1,0 +1,10 @@
+[
+  { "description": "2 boiled eggs", "calories": [130, 180], "proteinG": [10, 16], "carbsG": [0, 3], "fatsG": [8, 13] },
+  { "description": "1 scoop whey protein in 200 ml water", "calories": [80, 160], "proteinG": [18, 32], "carbsG": [0, 10], "fatsG": [0, 5] },
+  { "description": "banana shake with 2 bananas and 200 ml whole milk", "calories": [280, 450], "proteinG": [7, 20], "carbsG": [50, 75], "fatsG": [5, 18] },
+  { "description": "3 rotis with one bowl dal", "calories": [380, 650], "proteinG": [13, 27], "carbsG": [60, 105], "fatsG": [5, 20] },
+  { "description": "paneer wrap", "calories": [350, 700], "proteinG": [16, 40], "carbsG": [30, 85], "fatsG": [12, 38] },
+  { "description": "one plate chicken biryani", "calories": [500, 1000], "proteinG": [22, 55], "carbsG": [60, 140], "fatsG": [15, 45] },
+  { "description": "apple", "calories": [70, 130], "proteinG": [0, 2], "carbsG": [18, 34], "fatsG": [0, 1] },
+  { "description": "oats with milk, peanut butter, and banana", "calories": [350, 750], "proteinG": [12, 35], "carbsG": [45, 105], "fatsG": [12, 38] }
+]

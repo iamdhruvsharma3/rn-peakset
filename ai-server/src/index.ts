@@ -3,6 +3,7 @@ interface Env {
   NVIDIA_TEXT_MODEL: string;
   NVIDIA_TEXT_FALLBACK_MODEL: string;
   NVIDIA_VISION_MODEL: string;
+  PEAKSET_RATE_LIMIT: KVNamespace;
 }
 
 type EstimateRequest = {
@@ -27,6 +28,7 @@ const MAX_IMAGE_BASE64_CHARS = 1_700_000;
 const NVIDIA_VISION_TIMEOUT_MS = 20_000;
 const NVIDIA_PRIMARY_TEXT_TIMEOUT_MS = 8_000;
 const NVIDIA_FALLBACK_TEXT_TIMEOUT_MS = 12_000;
+const MAX_ESTIMATES_PER_DAY = 20;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
@@ -34,6 +36,21 @@ function json(body: unknown, status = 200): Response {
 
 function badRequest(message: string): Response {
   return json({ error: message }, 400);
+}
+
+async function sha256(value: string): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function consumeDailyEstimate(env: Env, request: Request): Promise<boolean> {
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `daily:${day}:${await sha256(ip)}`;
+  const used = Number(await env.PEAKSET_RATE_LIMIT.get(key) ?? 0);
+  if (!Number.isFinite(used) || used >= MAX_ESTIMATES_PER_DAY) return false;
+  await env.PEAKSET_RATE_LIMIT.put(key, String(used + 1), { expirationTtl: 60 * 60 * 30 });
+  return true;
 }
 
 function validNumber(value: unknown, minimum: number, maximum: number): value is number {
@@ -84,7 +101,7 @@ function parseEstimate(value: unknown): NutritionEstimate | null {
 }
 
 function systemPrompt(): string {
-  return `You estimate nutrition for a meal tracker. Return ONLY one JSON object with this exact schema: {"name":string,"calories":number,"proteinG":number,"carbsG":number,"fatsG":number,"ingredients":[{"name":string,"amount":string,"calories":number}],"assumptions":[string],"confidence":"low"|"medium"|"high"}. Estimate a single serving described or shown. Be conservative: unknown oils, sauces, portion sizes, and recipe details require explicit assumptions and low or medium confidence. Never give medical advice. Do not include markdown or an explanation outside JSON.`;
+  return `You estimate nutrition for a meal tracker. Return ONLY one JSON object with this exact schema: {"name":string,"calories":number,"proteinG":number,"carbsG":number,"fatsG":number,"ingredients":[{"name":string,"amount":string,"calories":number}],"assumptions":[string],"confidence":"low"|"medium"|"high"}. Estimate a single serving described or shown. Count every stated item and quantity (for example, 2 eggs means 2 eggs, not 1). Totals must describe the complete serving and be broadly consistent with macros: calories ≈ 4×proteinG + 4×carbsG + 9×fatsG. Be conservative: unknown oils, sauces, portion sizes, and recipe details require explicit assumptions and low or medium confidence. Never give medical advice. Do not include markdown or an explanation outside JSON.`;
 }
 
 async function requestNvidia(
@@ -125,10 +142,12 @@ async function requestNvidia(
 async function askNvidia(env: Env, input: EstimateRequest): Promise<NutritionEstimate | null> {
   if (input.image) return requestNvidia(env, input, env.NVIDIA_VISION_MODEL, NVIDIA_VISION_TIMEOUT_MS, false);
   try {
-    return await requestNvidia(env, input, env.NVIDIA_TEXT_MODEL, NVIDIA_PRIMARY_TEXT_TIMEOUT_MS, true);
+    const primaryEstimate = await requestNvidia(env, input, env.NVIDIA_TEXT_MODEL, NVIDIA_PRIMARY_TEXT_TIMEOUT_MS, true);
+    if (primaryEstimate) return primaryEstimate;
   } catch {
-    return requestNvidia(env, input, env.NVIDIA_TEXT_FALLBACK_MODEL, NVIDIA_FALLBACK_TEXT_TIMEOUT_MS, false);
+    // The free Ultra endpoint may time out or reject a structured response. Fall through to the reliable text fallback.
   }
+  return requestNvidia(env, input, env.NVIDIA_TEXT_FALLBACK_MODEL, NVIDIA_FALLBACK_TEXT_TIMEOUT_MS, false);
 }
 
 export default {
@@ -136,6 +155,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/health') return json({ ok: true });
     if (request.method !== 'POST' || url.pathname !== '/nutrition/estimate') return json({ error: 'Not found' }, 404);
+    if (!(await consumeDailyEstimate(env, request))) return json({ error: 'Daily AI estimate limit reached. Use a saved meal or try again tomorrow.' }, 429);
     const contentLength = Number(request.headers.get('Content-Length') ?? 0);
     if (contentLength > MAX_BODY_BYTES) return json({ error: 'Meal request is too large.' }, 413);
     let input: EstimateRequest | null;

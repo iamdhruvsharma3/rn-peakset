@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'expo-image';
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -125,6 +126,8 @@ export default function FuelScreen() {
   const [aiDescription, setAiDescription] = useState('');
   const [aiEstimate, setAiEstimate] = useState<NutritionEstimate | null>(null);
   const [estimating, setEstimating] = useState(false);
+  const [saveAsShortcut, setSaveAsShortcut] = useState(false);
+  const [aiPhotoUri, setAiPhotoUri] = useState<string | null>(null);
 
   const totals = useMemo(() => ({
     calories: calorieEntries.reduce((sum, item) => sum + item.calories, 0),
@@ -156,7 +159,7 @@ export default function FuelScreen() {
     }
     setSaving(true);
     try {
-      await addCalorie({ name: mealName, calories: calorieValue, proteinG: proteinValue, carbsG: carbsValue, fatsG: fatsValue });
+      await addCalorie({ name: mealName, calories: calorieValue, proteinG: proteinValue, carbsG: carbsValue, fatsG: fatsValue, isShortcut: saveAsShortcut });
       setMealName('');
       setCalories('');
       setProtein('');
@@ -164,6 +167,8 @@ export default function FuelScreen() {
       setFats('');
       setAiDescription('');
       setAiEstimate(null);
+      setSaveAsShortcut(false);
+      setAiPhotoUri(null);
       setShowMealForm(false);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {
@@ -182,13 +187,21 @@ export default function FuelScreen() {
     setFats(String(Math.round(estimate.fatsG)));
   };
 
+  const scaleEstimate = (multiplier: number) => {
+    if (!aiEstimate) return;
+    setCalories(String(Math.round(aiEstimate.calories * multiplier)));
+    setProtein(String(Math.round(aiEstimate.proteinG * multiplier)));
+    setCarbs(String(Math.round(aiEstimate.carbsG * multiplier)));
+    setFats(String(Math.round(aiEstimate.fatsG * multiplier)));
+  };
+
   const requestEstimate = async (input: { description?: string; imageBase64?: string; imageMimeType?: string }) => {
     setEstimating(true);
     try {
       applyEstimate(await estimateNutrition(input));
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (cause) {
-      Alert.alert('Couldn’t estimate this meal', cause instanceof Error ? cause.message : 'Log it manually instead.');
+      Alert.alert('AI estimate is busy', cause instanceof Error ? cause.message : 'Retry, edit manually, or use a saved meal.');
     } finally {
       setEstimating(false);
     }
@@ -212,6 +225,7 @@ export default function FuelScreen() {
         Alert.alert('Couldn’t prepare that photo', 'Try another image or log the meal manually.');
         return;
       }
+      setAiPhotoUri(asset.uri);
       void requestEstimate({ description: aiDescription, imageBase64: asset.base64, imageMimeType: 'image/jpeg' });
     } catch {
       Alert.alert('Couldn’t prepare that photo', 'Try another image or log the meal manually.');
@@ -360,7 +374,13 @@ export default function FuelScreen() {
               <Pressable accessibilityRole="button" accessibilityLabel="Choose meal photo for AI estimate" disabled={estimating} onPress={() => void estimateFromPhoto('library')} style={[styles.aiAction, { borderColor: colors.border }, estimating && styles.disabled]}><Ionicons name="images-outline" color={colors.secondary} size={16} /><AppText variant="caption">Photo</AppText></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Take meal photo for AI estimate" disabled={estimating} onPress={() => void estimateFromPhoto('camera')} style={[styles.aiIconAction, { borderColor: colors.border }, estimating && styles.disabled]}><Ionicons name="camera-outline" color={colors.secondary} size={18} /></Pressable>
             </View>
-            {aiEstimate ? <View style={[styles.estimateResult, { borderTopColor: colors.border }]}><AppText variant="caption" color={colors.textMuted}>{aiEstimate.confidence.toUpperCase()} CONFIDENCE · REVIEW BEFORE SAVING</AppText>{aiEstimate.assumptions.map((assumption) => <AppText key={assumption} variant="caption" color={colors.textMuted}>• {assumption}</AppText>)}</View> : null}
+            {aiPhotoUri ? <View style={styles.photoPreviewRow}><Image source={{ uri: aiPhotoUri }} contentFit="cover" style={styles.photoPreview} accessibilityLabel="Meal photo selected for AI estimate" /><AppText variant="caption" color={colors.textMuted} style={styles.photoPreviewCopy}>Photo selected for this estimate only. It isn’t saved by PeakSet.</AppText><Pressable accessibilityRole="button" accessibilityLabel="Remove selected meal photo" onPress={() => setAiPhotoUri(null)} style={styles.removePhotoButton}><Ionicons name="close" color={colors.textMuted} size={18} /></Pressable></View> : null}
+            {aiEstimate ? <View style={[styles.estimateResult, { borderTopColor: colors.border }]}>
+              <AppText variant="caption" color={colors.textMuted}>AI ESTIMATE · {aiEstimate.confidence.toUpperCase()} CONFIDENCE · REVIEW BEFORE SAVING</AppText>
+              {aiEstimate.ingredients.map((ingredient, index) => <View key={`${ingredient.name}-${index}`} style={styles.ingredientRow}><AppText variant="caption">{ingredient.name} · {ingredient.amount}</AppText><AppText variant="caption" color={colors.textMuted}>{ingredient.calories} kcal</AppText></View>)}
+              {aiEstimate.assumptions.map((assumption) => <AppText key={assumption} variant="caption" color={colors.textMuted}>• {assumption}</AppText>)}
+              <View style={styles.portionRow}>{[0.5, 1, 1.5, 2].map((multiplier) => <Pressable key={multiplier} accessibilityRole="button" accessibilityLabel={`Set ${multiplier} times portion`} onPress={() => scaleEstimate(multiplier)} style={[styles.portionButton, { borderColor: colors.border }]}><AppText variant="caption">{multiplier === 1 ? '1×' : `${multiplier}×`}</AppText></Pressable>)}</View>
+            </View> : null}
           </View>
           <InlineInput label="Meal or food" value={mealName} onChangeText={setMealName} placeholder="Chicken rice bowl" />
           <View style={styles.twoColumns}>
@@ -371,8 +391,11 @@ export default function FuelScreen() {
             <InlineInput label="Carbs (g)" value={carbs} onChangeText={setCarbs} placeholder="70" numeric />
             <InlineInput label="Fats (g)" value={fats} onChangeText={setFats} placeholder="18" numeric />
           </View>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: saveAsShortcut }} accessibilityLabel="Save this meal as an offline quick add" onPress={() => setSaveAsShortcut((value) => !value)} style={styles.saveShortcutRow}>
+            <View style={[styles.saveShortcutCheck, { borderColor: saveAsShortcut ? colors.primary : colors.border, backgroundColor: saveAsShortcut ? colors.primary : 'transparent' }]}>{saveAsShortcut ? <Ionicons name="checkmark" color={colors.primaryText} size={15} /> : null}</View>
+            <View><AppText variant="heading">Save as my usual</AppText><AppText variant="caption" color={colors.textMuted}>Create an offline quick add with these final values.</AppText></View>
+          </Pressable>
           <GradientButton label={saving ? 'Saving…' : 'Add to today'} disabled={saving} onPress={() => void saveMeal()} />
-          <AppText variant="caption" color={colors.textFaint}>Use the bookmark beside a saved entry to make it a private, offline quick add.</AppText>
         </GlassCard>
       ) : null}
 
@@ -546,6 +569,15 @@ const styles = StyleSheet.create({
   aiAction: { flex: 1, minHeight: 42, borderWidth: 1, borderRadius: 12, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
   aiIconAction: { width: 42, minHeight: 42, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   estimateResult: { borderTopWidth: 1, paddingTop: 9, gap: 3 },
+  photoPreviewRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  photoPreview: { width: 52, height: 52, borderRadius: 10 },
+  photoPreviewCopy: { flex: 1 },
+  removePhotoButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  ingredientRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  portionRow: { flexDirection: 'row', gap: 7, marginTop: 5 },
+  portionButton: { flex: 1, minHeight: 34, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  saveShortcutRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  saveShortcutCheck: { width: 24, height: 24, borderRadius: 8, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   inputGroup: { flex: 1, gap: 5 },
   inputLabel: { fontWeight: '700', letterSpacing: 0.8 },
   input: { height: 50, borderRadius: 14, borderWidth: 1, paddingHorizontal: 13, fontSize: 15 },

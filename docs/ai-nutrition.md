@@ -36,6 +36,10 @@ The service must return JSON in this form:
 
 The service should use structured output/schema validation, enforce request and image-size limits, rate-limit requests, and delete incoming images after inference. It must not save a user’s meal history or append any raw request data to logs.
 
+## Testing set
+
+Use the prompts in [`nutrition-ai-test-cases.json`](./nutrition-ai-test-cases.json) before changing models or prompts. Each expected value is a range: meals vary by recipe, brand, and portion, so a single exact macro value would be misleading. Photos should be tested separately with a real, consented image set that includes homemade food, restaurant meals, packaged foods, and multi-item plates.
+
 ## Failure behavior
 
 If the endpoint is missing, a device is offline, or the service fails, PeakSet shows a short error and leaves the manual food form usable. A confirmed entry can be bookmarked in the existing UI, creating an offline local quick add for future use.

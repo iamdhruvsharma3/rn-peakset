@@ -61,6 +61,10 @@ export async function estimateNutrition(input: EstimateRequest): Promise<Nutriti
   } catch {
     throw new Error('Couldn’t reach AI nutrition. Check your connection, or log the meal manually.');
   }
-  if (!response.ok) throw new Error('AI nutrition is unavailable right now. You can still log the meal manually.');
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: unknown } | null;
+    const message = typeof body?.error === 'string' ? body.error : 'AI nutrition is unavailable right now. Retry, edit manually, or use a saved meal.';
+    throw new Error(message);
+  }
   return parseEstimate(await response.json());
 }
