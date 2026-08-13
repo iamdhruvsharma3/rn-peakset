@@ -16,11 +16,21 @@ import type { DailyPerformance } from '@/domain/models';
 import { comparePerformance, getRecordTypes } from '@/domain/strength';
 import { convertForDisplay, formatWeight } from '@/domain/units';
 import { buildTodaySummary } from '@/features/today/todayViewModel';
+import { recommendWorkout } from '@/features/workoutCoach/engine';
 import { usePeakTheme } from '@/theme/ThemeProvider';
 
 export default function TodayScreen() {
   const {
     todayPerformances,
+    allPerformances,
+    exercises,
+    workoutTemplates,
+    templateExercises,
+    workoutSets,
+    calorieEntries,
+    waterEntries,
+    dailyTargets,
+    recommendationPlan,
     historyForExercise,
     removePerformance,
     savePerformance,
@@ -31,6 +41,18 @@ export default function TodayScreen() {
   const [deleted, setDeleted] = useState<DailyPerformance | null>(null);
   const summary = useMemo(() => buildTodaySummary(todayPerformances), [todayPerformances]);
   const groupedToday = useMemo(() => groupPerformancesByMuscle(todayPerformances), [todayPerformances]);
+  const nextWorkout = useMemo(() => recommendWorkout({
+    templates: workoutTemplates,
+    templateExercises,
+    exercises,
+    workoutSets,
+    performances: allPerformances,
+    calories: calorieEntries,
+    water: waterEntries,
+    targets: dailyTargets,
+    plan: recommendationPlan,
+    duration: 'standard',
+  }), [allPerformances, calorieEntries, dailyTargets, exercises, recommendationPlan, templateExercises, waterEntries, workoutSets, workoutTemplates]);
   const friendlyDate = new Intl.DateTimeFormat(undefined, {
     weekday: 'long', month: 'long', day: 'numeric',
   }).format(new Date());
@@ -113,6 +135,16 @@ export default function TodayScreen() {
           <AppText color={colors.danger} style={styles.errorText}>{error}</AppText>
         </View>
       ) : null}
+
+      <GlassCard style={[styles.coachCard, { borderColor: colors.borderStrong }]}>
+        <View style={styles.coachTop}>
+          <View style={[styles.coachIcon, { backgroundColor: `${colors.primary}18` }]}><Ionicons name="sparkles" color={colors.primary} size={22} /></View>
+          <View style={styles.coachCopy}><AppText variant="caption" color={colors.primary} style={styles.coachEyebrow}>NEXT WORKOUT</AppText><AppText variant="heading">{nextWorkout.title}</AppText><AppText variant="caption" color={colors.textMuted}>{nextWorkout.estimatedMinutes} min · {nextWorkout.muscleGroups.join(' + ') || 'Balanced'} </AppText></View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open Workout Coach" onPress={() => router.push('/workout-coach')} style={[styles.coachArrow, { borderColor: colors.border }]}><Ionicons name="arrow-forward" color={colors.secondary} size={20} /></Pressable>
+        </View>
+        <View style={[styles.coachRule, { backgroundColor: colors.border }]} />
+        <View style={styles.coachFooter}><AppText variant="caption" color={colors.textMuted} style={styles.coachFuel}>{nextWorkout.fuelPrompt}</AppText><Pressable accessibilityRole="button" onPress={() => router.push('/workout-coach')}><AppText variant="caption" color={colors.secondary} style={styles.coachAction}>VIEW PLAN</AppText></Pressable></View>
+      </GlassCard>
 
       <View style={styles.sectionHeader}>
         <AppText variant="heading">Today’s lifts</AppText>
@@ -227,6 +259,16 @@ const styles = StyleSheet.create({
   statDivider: { width: 1, height: 34, marginHorizontal: 10 },
   errorBanner: { marginTop: 14, borderWidth: 1, borderRadius: 14, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   errorText: { flex: 1 },
+  coachCard: { marginTop: 18, padding: 16 },
+  coachTop: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  coachIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  coachCopy: { flex: 1, gap: 2 },
+  coachEyebrow: { fontWeight: '700', letterSpacing: 1.1 },
+  coachArrow: { width: 38, height: 38, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  coachRule: { height: 1, marginVertical: 13 },
+  coachFooter: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  coachFuel: { flex: 1, lineHeight: 17 },
+  coachAction: { fontWeight: '700', letterSpacing: 0.7 },
   sectionHeader: { marginTop: 30, marginBottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   groups: { gap: 22 },
   groupHeader: { marginBottom: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

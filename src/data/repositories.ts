@@ -516,6 +516,15 @@ export async function listTemplateExercises(db: SQLiteDatabase, templateId: stri
   return rows.map(mapWorkoutTemplateExerciseRow);
 }
 
+export async function listAllTemplateExercises(db: SQLiteDatabase): Promise<WorkoutTemplateExercise[]> {
+  const rows = await db.getAllAsync<WorkoutTemplateExerciseRow>(
+    `SELECT te.template_id, te.exercise_id, e.name AS exercise_name, e.muscle_group, te.position
+     FROM workout_template_exercises te JOIN exercises e ON e.id = te.exercise_id
+     ORDER BY te.template_id, te.position`,
+  );
+  return rows.map(mapWorkoutTemplateExerciseRow);
+}
+
 export async function createWorkoutTemplate(
   db: SQLiteDatabase,
   input: { name: string; description?: string; exerciseIds: string[]; color?: string },

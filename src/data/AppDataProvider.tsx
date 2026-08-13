@@ -55,6 +55,7 @@ import {
   listAllExercisesIncludingArchived,
   listAllPerformances,
   listAllSupplementLogs,
+  listAllTemplateExercises,
   listAllSupplementsIncludingArchived,
   listAllWaterEntries,
   listBodyMeasurements,
@@ -99,6 +100,7 @@ interface AppDataContextValue {
   dailyTargets: MacroTargets;
   foodShortcuts: CalorieEntry[];
   workoutTemplates: WorkoutTemplate[];
+  templateExercises: WorkoutTemplateExercise[];
   workoutSessions: WorkoutSession[];
   workoutSets: WorkoutSet[];
   bodyMeasurements: BodyMeasurement[];
@@ -173,6 +175,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [dailyTargets, setDailyTargetsState] = useState<MacroTargets>({ calories: 2200, waterMl: 3000, proteinG: 160, carbsG: 250, fatsG: 70, deload: false });
   const [foodShortcuts, setFoodShortcuts] = useState<CalorieEntry[]>([]);
   const [workoutTemplates, setWorkoutTemplates] = useState<WorkoutTemplate[]>([]);
+  const [templateExercises, setTemplateExercises] = useState<WorkoutTemplateExercise[]>([]);
   const [workoutSessions, setWorkoutSessions] = useState<WorkoutSession[]>([]);
   const [workoutSets, setWorkoutSets] = useState<WorkoutSet[]>([]);
   const [bodyMeasurements, setBodyMeasurements] = useState<BodyMeasurement[]>([]);
@@ -203,6 +206,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       savedDeload,
       nextShortcuts,
       nextTemplates,
+      nextTemplateExercises,
       nextSessions,
       nextSets,
       nextMeasurements,
@@ -228,6 +232,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       getPreference(db, 'deloadMode'),
       listFoodShortcuts(db),
       listWorkoutTemplates(db),
+      listAllTemplateExercises(db),
       listWorkoutSessions(db),
       listWorkoutSets(db),
       listBodyMeasurements(db),
@@ -258,6 +263,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     });
     setFoodShortcuts(nextShortcuts);
     setWorkoutTemplates(nextTemplates);
+    setTemplateExercises(nextTemplateExercises);
     setWorkoutSessions(nextSessions);
     setWorkoutSets(nextSets);
     setBodyMeasurements(nextMeasurements);
@@ -324,6 +330,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     dailyTargets,
     foodShortcuts,
     workoutTemplates,
+    templateExercises,
     workoutSessions,
     workoutSets,
     bodyMeasurements,
@@ -511,6 +518,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     workoutSessions,
     workoutSets,
     workoutTemplates,
+    templateExercises,
     bodyMeasurements,
     recommendationCheckIns,
     recommendationPlan,
