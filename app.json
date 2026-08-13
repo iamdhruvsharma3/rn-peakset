@@ -54,7 +54,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "PeakSet uses your photos only when you choose a private progress photo."
+          "photosPermission": "PeakSet uses a photo only when you choose a private progress photo or ask AI to estimate a meal.",
+          "cameraPermission": "PeakSet uses your camera only when you choose to estimate a meal photo."
         }
       ],
       [

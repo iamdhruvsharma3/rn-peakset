@@ -14,6 +14,7 @@ PeakSet is a private, offline-first top-set tracker for iOS and Android. During 
 - kg/lb conversion and dark, light, or system appearance.
 - Local SQLite storage only: no account, analytics, cloud database, or background network connection.
 - Restorable JSON backups, CSV export, and an in-app local-data reset.
+- Optional AI nutrition estimates: a user-requested text or meal-photo estimate is always editable before local save; manual logging and saved meals work offline.
 - Accessible labels, 44pt+ touch targets, dynamic layouts, and non-color PR labels.
 
 ## Run it
@@ -56,6 +57,8 @@ e1RM = weight × (1 + reps / 30)
 ## Privacy and backup safety
 
 The database is an on-device `expo-sqlite` file. PeakSet makes no application-level network requests. The only way workout data leaves the app is when the user explicitly chooses JSON backup or CSV export through the operating-system share sheet.
+
+When configured, AI Nutrition is the exception: PeakSet sends only a meal description or an explicitly chosen, downscaled meal photo to the configured nutrition service after the person requests an estimate. It never sends workout history and never logs an estimate until it is reviewed and saved. See [AI Nutrition v1](./docs/ai-nutrition.md) for the required backend contract and privacy constraints.
 
 Restore validates the backup format before replacing data and performs the replacement in a transaction. Keep a recent JSON backup before resetting the app or removing it from a device.
 

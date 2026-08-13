@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "peakset-ai-nutrition",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-13",
+  "workers_dev": true,
+  "vars": {
+    "NVIDIA_TEXT_MODEL": "nvidia/nemotron-3-ultra-550b-a55b",
+    "NVIDIA_TEXT_FALLBACK_MODEL": "nvidia/nemotron-mini-4b-instruct",
+    "NVIDIA_VISION_MODEL": "nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-NVFP4"
+  }
+}
